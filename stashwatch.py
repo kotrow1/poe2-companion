@@ -17,6 +17,10 @@ import stashscan
 PANEL_OFF = (-215, 78, 590, 580)      # x, y, ширина, высота области ячеек
 TABBAR_OFF = (-220, 44, 600, 26)      # полоса закладок
 BANNER_MIN = 0.85
+DIM_MEAN = 20.0                       # средняя яркость панели ниже — экран притемнён (обычно 30+, притемнённый ~14)
+# «проверить» (в итог не входит): дорогая стопка при невысокой уверенности распознавания
+DOUBT_RULES = ((2.0, 0.72), (20.0, 0.80))   # (от стольких div, уверенность ниже)
+UNSURE_CATS = {"Essences"}            # тип по значку пока ненадёжен (похожие кристаллы) — дорогие = «проверить»
 STABLE_FRAMES = 2                     # столько одинаковых кадров подряд — вкладка устоялась
 PIX_DIFF = 40                         # пиксель «изменился», если яркость отличается больше
 STILL_PIX = 60                        # меньше стольких изменившихся пикселей между кадрами — картинка стоит
@@ -94,6 +98,8 @@ class Watcher:
         self.pending = {}            # ключ вкладки -> снимок, ещё не разобранный (берём последний)
         self.done_keys = {}          # ключ вкладки -> отпечаток последнего разобранного снимка
         self.tabs = {}
+        self.tab_no = {}             # ключ вкладки -> номер по порядку появления (для подписи)
+        self.version = 0             # растёт при каждом изменении результата — окну есть что перерисовать
         self.labels = []             # [(ключ, уменьшенная картинка закладки)] — узнаём вкладку по похожести
         self.busy = ""
         self.lock = threading.Lock()
@@ -114,6 +120,8 @@ class Watcher:
         panel = crop(frame, loc, PANEL_OFF)
         if panel.shape[0] < 100 or panel.shape[1] < 100:
             return
+        if float(panel.mean()) < DIM_MEAN:
+            return                                       # экран притемнён (меню / окно поверх игры)
         sig = signature(panel)
         if changed_pixels(sig, self.prev_sig) < STILL_PIX:
             self.stable += 1
@@ -126,7 +134,11 @@ class Watcher:
             return                                       # та же картинка, что уже снята
         self.last_snap_sig = sig
         key, tab = tab_key(crop(frame, loc, TABBAR_OFF))
-        key = self._known_tab(key, tab) if key else "unknown"
+        if not key:
+            # подсвеченной закладки не видно — экран притемнён (меню, окно поверх игры): такой кадр не считаем
+            self.log("STASH skip: active tab not visible (screen dimmed or covered)")
+            return
+        key = self._known_tab(key, tab)
         snap = stashscan.snapshot_key(panel)
         with self.lock:
             if self.done_keys.get(key) == snap:
@@ -181,8 +193,11 @@ class Watcher:
             p = self.catalog.price(h.name)
             value = p.divine * h.qty if p else 0.0
             div += value
-            items.append(dict(name=h.name, qty=h.qty, qty_read=h.qty_read, score=h.score, x=h.x, y=h.y,
-                              divine=round(value, 5), priced=bool(p)))
+            doubt = bool(p) and (any(value >= v and h.score < sc for v, sc in DOUBT_RULES)
+                                 or (h.category in UNSURE_CATS and value >= 2.0))
+            items.append(dict(name=h.name, category=h.category, qty=h.qty, qty_read=h.qty_read, score=h.score,
+                              x=h.x, y=h.y, each=p.divine if p else 0.0, divine=round(value, 5), priced=bool(p),
+                              doubt=doubt))
         cats = {}
         for h in occ:
             cats[h.category] = cats.get(h.category, 0) + 1
@@ -208,14 +223,17 @@ class Watcher:
                 if other != key and content and tab.get("content") == content:
                     del self.tabs[other]
                     self.log(f"STASH tab {other} has the same content as {key} — merged")
+            self.tab_no.setdefault(key, len(self.tab_no) + 1)
             self.tabs[key] = dict(items=items, divine=div, time=time.time(), name=name, empty=len(hits) - len(occ),
-                                  content=content)
+                                  content=content, no=self.tab_no[key])
+            self.version += 1
             self.done_keys[key] = snap
         self.log(f"STASH scan tab={key} ({name}) {sec:.1f}s: {len(occ)} stacks, {len(hits) - len(occ)} empty, "
                  f"{div:.3f} div = {div * rate:.0f} ex")
         for it in items:
             self.log(f"  {it['x']:4d},{it['y']:4d} s={it['score']:.2f} {it['qty']:6d}{'' if it['qty_read'] else '?'} x "
-                     f"{it['name']} = {it['divine'] * rate:.1f} ex" + ("" if it["priced"] else "  NO PRICE"))
+                     f"{it['name']} = {it['divine'] * rate:.1f} ex" + ("" if it["priced"] else "  NO PRICE")
+                     + ("  DOUBT" if it.get("doubt") else "") + ("  (prev)" if it.get("carried") else ""))
         if self.debug_dir:
             self._save_debug(key, snap, panel, items, hits)
 
@@ -239,6 +257,6 @@ class Watcher:
         except OSError as e:
             self.log(f"STASH debug save failed: {e}")
 
-    def total(self):
+    def total(self, doubtful=False):
         with self.lock:
-            return sum(t["divine"] for t in self.tabs.values())
+            return sum(i["divine"] for t in self.tabs.values() for i in t["items"] if doubtful or not i.get("doubt"))

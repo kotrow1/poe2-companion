@@ -125,7 +125,58 @@ class Scanner:
             hits.append(Hit(best_p.name, best_p.category, X, Y, s, round(best_v, 3), self._occupied(img, X, Y)))
         self._drop_strangers(hits)
         self._resolve_tiers(hits)
+        self._resolve_essences(hits)
         return hits
+
+    ESS_RE = re.compile(r"^(Lesser |Greater |Perfect )?Essence of (.+)$")
+    ESS_TIERS = ("Lesser ", "", "Greater ", "Perfect ")
+    ESS_BLOCKS = (27, 364)        # левые столбцы двух блоков эссенций (x значка в панели, при 46 px)
+    ESS_Y0 = 13                   # y верхней строки
+
+    def _resolve_essences(self, hits):
+        """Вкладка эссенций: строка блока — один тип, столбец — тир (Lesser, обычная, Greater, Perfect).
+        Тип строки — голосованием всех ячеек строки (и занятых, и блёклых пустых), тир — по столбцу."""
+        ess = [h for h in hits if h.category == "Essences" and self.ESS_RE.match(h.name)]
+        if len(ess) < 8 or len(ess) < len(hits) * 0.5:
+            return
+        names = {p.name for p, *_ in self.t}
+        k = self.size / 46.0                               # раскладка снята при значке 46 px
+        px, py = 50.7 * k, 56.7 * k                        # шаг столбцов и строк
+        rows = {}
+        for h in ess:
+            for bi, bx in enumerate(self.ESS_BLOCKS):
+                col = round((h.x - bx * k) / px)
+                if 0 <= col <= 3 and abs(h.x - (bx * k + col * px)) < px * 0.35:
+                    rows.setdefault((bi, round((h.y - self.ESS_Y0 * k) / py)), []).append((h, col))
+                    break
+        # голоса каждой строки за типы
+        votes_by_row = {}
+        for key, row in rows.items():
+            votes = {}
+            for h, _col in row:
+                base = self.ESS_RE.match(h.name).group(2)
+                votes[base] = votes.get(base, 0) + h.score
+            votes_by_row[key] = votes
+        # каждый тип — ровно в одной строке вкладки: раздаём пары (строка, тип) от самых уверенных;
+        # тип годится строке, только если у него есть тир для каждой занятой ячейки этой строки
+        pairs = sorted(((v, key, base) for key, votes in votes_by_row.items() for base, v in votes.items()),
+                       reverse=True)
+        row_type, used = {}, set()
+        for v, key, base in pairs:
+            if key in row_type or base in used:
+                continue
+            need = {col for h, col in rows[key] if h.occupied}
+            if all(f"{self.ESS_TIERS[c]}Essence of {base}" in names for c in need):
+                row_type[key] = base
+                used.add(base)
+        for key, row in rows.items():
+            base = row_type.get(key)
+            if base is None:
+                continue
+            for h, col in row:
+                name = f"{self.ESS_TIERS[col]}Essence of {base}"
+                if name in names:
+                    h.name = name
 
     @staticmethod
     def _drop_strangers(hits, share=0.15, sure=0.8):
@@ -198,12 +249,13 @@ def text_mask(crop):
 
 
 # ---------- свои цифры: шрифт и размер у игрока не меняются, шаблоны 0–9 надёжнее общего OCR ----------
-def digit_glyphs(band):
-    """Белые цифры в полосе над значком -> [(x, глиф 8×12)] слева направо."""
+def digit_glyphs(band, with_ring=False):
+    """Белые цифры в полосе над значком -> [(x, глиф 8×12)] слева направо.
+    with_ring=True — ещё и яркость обводки вокруг знака: у цифр игры обводка чёрная, у символов рун — свечение."""
     hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
     m = ((hsv[..., 2] > 160) & (hsv[..., 1] < 80)).astype(np.uint8)
-    n, _, st, _ = cv2.connectedComponentsWithStats(m, 8)
-    comps = [list(st[i]) for i in range(1, n) if st[i][3] >= 8 and st[i][4] >= 10]
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m, 8)
+    comps = [list(st[i]) + [i] for i in range(1, n) if st[i][3] >= 8 and st[i][4] >= 10]
     if not comps:
         return []
     first = min(comps, key=lambda c: c[0])
@@ -214,14 +266,21 @@ def digit_glyphs(band):
             break
         seq.append(c)
     dw = max(5, round(max(c[3] for c in seq) * 0.62))
+    v = hsv[..., 2]
     out = []
-    for x, y, w, h, _a in seq:
+    for x, y, w, h, _a, idx in seq:
+        comp = (lab == idx).astype(np.uint8)
+        ring = cv2.dilate(comp, np.ones((3, 3), np.uint8)) - comp
+        ring_v = float(v[ring > 0].mean()) if ring.any() else 0.0
         parts = max(1, round(w / dw))
         for k in range(parts):
             xs, xe = x + k * w // parts, x + (k + 1) * w // parts
             g = cv2.resize(m[y:y + h, xs:xe] * 255, (8, 12), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-            out.append((xs, g))
+            out.append((xs, g, ring_v) if with_ring else (xs, g))
     return out
+
+
+RING_MAX = 70          # яркость обводки: у цифр игры 13–45, у значков/символов рун 100+
 
 
 class DigitReader:
@@ -233,9 +292,11 @@ class DigitReader:
 
     def read(self, band):
         text = ""
-        for _, g in digit_glyphs(band):
+        for _, g, ring in digit_glyphs(band, with_ring=True):
+            if ring > RING_MAX:                 # нет чёрной обводки — это кусок значка или символ руны
+                break
             dist, best = min((float(np.abs(self.t[d] - g).mean()), d) for d in self.t)
-            if dist > self.max_dist:            # не похоже на цифру — это уже край значка, число кончилось
+            if dist > self.max_dist:            # не похоже на цифру — число кончилось
                 break
             text += best
         return text

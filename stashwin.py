@@ -56,6 +56,7 @@ class StashWindow:
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
     def build(self):
+        self.win.geometry("900x620")
         f = ttk.Frame(self.win, padding=10)
         f.pack(fill="both", expand=True)
         top = ttk.Frame(f)
@@ -66,25 +67,147 @@ class StashWindow:
         self.v_debug = tk.BooleanVar(value=self.cfg.get("stash_debug", True))
         ttk.Checkbutton(top, text=t("Сохранять снимки для отладки"), variable=self.v_debug,
                         command=self.toggle_debug).pack(side="right")
-        ttk.Label(f, text=t("Открой стэш в игре и переключай вкладки — каждая посчитается сама."),
-                  foreground="#9e9e9e", wraplength=530).pack(anchor="w", pady=(8, 4))
         self.status = ttk.Label(f, text=t("Загружаю цены и значки…"), foreground="#9e9e9e")
-        self.status.pack(anchor="w")
-        self.tree = ttk.Treeview(f, columns=("n", "ex", "div"), show="tree headings", height=10)
-        self.tree.heading("#0", text=t("Вкладка"), anchor="w")
-        self.tree.heading("n", text=t("Стопок"), anchor="e")
-        self.tree.heading("ex", text="ex", anchor="e")
-        self.tree.heading("div", text="div", anchor="e")
-        self.tree.column("#0", width=230)
-        for c, w in (("n", 70), ("ex", 110), ("div", 90)):
-            self.tree.column(c, width=w, anchor="e")
-        self.tree.pack(fill="both", expand=True, pady=(4, 6))
+        self.status.pack(anchor="w", pady=(6, 0))
+        self.breakdown = ttk.Label(f, text="", wraplength=860)
+        self.breakdown.pack(anchor="w", pady=(4, 6))
+
+        body = ttk.Frame(f)
+        body.pack(fill="both", expand=True)
+        left = ttk.Frame(body, width=170)
+        left.pack(side="left", fill="y", padx=(0, 8))
+        ttk.Label(left, text=t("Вкладки")).pack(anchor="w")
+        self.tabs_box = ttk.Frame(left)
+        self.tabs_box.pack(fill="y", anchor="w")
+        self.tab_vars = {}                                  # ключ вкладки -> BooleanVar «показывать»
+
+        right = ttk.Frame(body)
+        right.pack(side="left", fill="both", expand=True)
+        flt = ttk.Frame(right)
+        flt.pack(fill="x", pady=(0, 4))
+        ttk.Label(flt, text=t("Поиск")).pack(side="left")
+        self.v_search = tk.StringVar()
+        self.v_search.trace_add("write", lambda *a: self.render_table())
+        ttk.Entry(flt, textvariable=self.v_search, width=22).pack(side="left", padx=(4, 12))
+        ttk.Label(flt, text=t("Сумма от, ex")).pack(side="left")
+        self.v_min = tk.StringVar(value="")
+        self.v_min.trace_add("write", lambda *a: self.render_table())
+        ttk.Entry(flt, textvariable=self.v_min, width=8).pack(side="left", padx=(4, 12))
+        self.v_doubt = tk.BooleanVar(value=False)
+        ttk.Checkbutton(flt, text=t("Учитывать «проверить»"), variable=self.v_doubt,
+                        command=self.render_table).pack(side="left")
+
+        cols = ("tab", "qty", "each", "total")
+        wrap = ttk.Frame(right)
+        wrap.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(wrap, columns=cols, show="tree headings", selectmode="extended")
+        self.sort = ("total", True)
+        heads = (("#0", t("Предмет"), 260, "w"), ("tab", t("Вкладка"), 130, "w"), ("qty", t("Кол-во"), 70, "e"),
+                 ("each", t("Цена, ex"), 90, "e"), ("total", t("Сумма, ex"), 110, "e"))
+        for col, text, w, anchor in heads:
+            self.tree.heading(col, text=text, anchor=anchor, command=lambda c=col: self.sort_by(c))
+            self.tree.column(col, width=w, anchor=anchor, stretch=(col == "#0"))
+        self.tree.tag_configure("doubt", foreground="#ffb300")
+        self.tree.tag_configure("noprice", foreground="#9e9e9e")
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_total())
+
         self.total = ttk.Label(f, text="", font=("Segoe UI", 12, "bold"))
-        self.total.pack(anchor="w")
+        self.total.pack(anchor="w", pady=(6, 0))
+        self.sub = ttk.Label(f, text="", foreground="#9e9e9e")
+        self.sub.pack(anchor="w")
         bot = ttk.Frame(f)
-        bot.pack(fill="x", pady=(8, 0))
+        bot.pack(fill="x", pady=(6, 0))
         ttk.Button(bot, text=t("Сбросить"), command=self.reset).pack(side="left")
         ttk.Button(bot, text=t("Папка отладки"), command=self.open_debug).pack(side="right")
+        self.shown_version = -1
+        self.rows = []
+
+    def sort_by(self, col):
+        self.sort = (col, not self.sort[1] if self.sort[0] == col else col in ("total", "each", "qty"))
+        self.render_table()
+
+    def all_rows(self):
+        w = self.watcher
+        if not w:
+            return []
+        with w.lock:
+            tabs = list(w.tabs.items())
+        rows = []
+        for key, tab in tabs:
+            label = f"{tab['no']}. {tab['name']}"
+            for it in tab["items"]:
+                rows.append(dict(it, tab=label, key=key))
+        return rows
+
+    def sync_tabs(self):
+        """Галочки вкладок слева: появилась новая — добавить (по умолчанию показывать)."""
+        w = self.watcher
+        with w.lock:
+            tabs = sorted(w.tabs.items(), key=lambda kv: kv[1]["no"])
+        rate = self.catalog.ex_per_div
+        for key, tab in tabs:
+            sure = sum(i["divine"] for i in tab["items"] if not i.get("doubt"))
+            text = f"{tab['no']}. {tab['name']} · {fmt(sure, 1)} div"
+            if key not in self.tab_vars:
+                v = tk.BooleanVar(value=True)
+                cb = ttk.Checkbutton(self.tabs_box, text=text, variable=v, command=self.render_table)
+                cb.pack(anchor="w")
+                self.tab_vars[key] = (v, cb)
+            else:
+                self.tab_vars[key][1].configure(text=text)
+
+    def render_table(self):
+        if not self.watcher or not self.catalog:
+            return
+        rate = self.catalog.ex_per_div
+        q = self.v_search.get().strip().lower()
+        try:
+            min_ex = float(self.v_min.get().replace(",", ".") or 0)
+        except ValueError:
+            min_ex = 0
+        doubt_ok = self.v_doubt.get()
+        rows = []
+        for r in self.all_rows():
+            if r["key"] in self.tab_vars and not self.tab_vars[r["key"]][0].get():
+                continue
+            if q and q not in r["name"].lower() and q not in r["tab"].lower():
+                continue
+            if r["divine"] * rate < min_ex:
+                continue
+            rows.append(r)
+        col, desc = self.sort
+        keyf = {"#0": lambda r: r["name"], "tab": lambda r: r["tab"], "qty": lambda r: r["qty"],
+                "each": lambda r: r["each"], "total": lambda r: r["divine"]}[col]
+        rows.sort(key=keyf, reverse=desc)
+        y = self.tree.yview()[0]
+        self.tree.delete(*self.tree.get_children())
+        for i, r in enumerate(rows):
+            mark = "⚠ " if r.get("doubt") else ""
+            tags = ("doubt",) if r.get("doubt") else (() if r["priced"] else ("noprice",))
+            self.tree.insert("", "end", iid=str(i), text=mark + r["name"] + ("" if r["qty_read"] else " (?)"),
+                             values=(r["tab"], fmt(r["qty"], 0), fmt(r["each"] * rate, 1) if r["priced"] else "—",
+                                     fmt(r["divine"] * rate, 0) if r["priced"] else "—"), tags=tags)
+        self.tree.yview_moveto(y)
+        self.rows = rows
+        self.show_total()
+
+    def show_total(self):
+        rate = self.catalog.ex_per_div if self.catalog else 0
+        doubt_ok = self.v_doubt.get()
+        sel = [self.rows[int(i)] for i in self.tree.selection() if int(i) < len(self.rows)]
+        rows = sel or self.rows
+        div = sum(r["divine"] for r in rows if doubt_ok or not r.get("doubt"))
+        doubt = sum(r["divine"] for r in rows if r.get("doubt"))
+        label = t("Выбрано: {div} div  ({ex} ex)") if sel else t("Итого: {div} div  ({ex} ex)")
+        self.total.configure(text=label.format(div=fmt(div, 2), ex=fmt(div * rate, 0)))
+        sub = t("Стопок: {n}", n=len(rows))
+        if doubt and not doubt_ok:
+            sub += " · " + t("«проверить» не в итоге: {div} div", div=fmt(doubt, 2))
+        self.sub.configure(text=sub)
 
     # ---------- запуск: цены, значки, распознаватель ----------
     def init_engine(self, league, debug):
@@ -161,18 +284,16 @@ class StashWindow:
                 st += " · " + t("разбираю вкладок: {n}", n=queued)
             st += " · " + t("1 div = {ex} ex", ex=fmt(rate, 0))
             self.status.configure(text=st)
-            self.tree.delete(*self.tree.get_children())
-            with w.lock:
-                tabs = sorted(w.tabs.items(), key=lambda kv: -kv[1]["divine"])
-            for i, (key, tab) in enumerate(tabs, 1):
-                label = f"{i}. {tab['name']}  ({time.strftime('%H:%M', time.localtime(tab['time']))})"
-                pid = self.tree.insert("", "end", text=label, values=(len(tab["items"]), fmt(tab["divine"] * rate, 0),
-                                                                       fmt(tab["divine"], 2)))
-                for it in sorted(tab["items"], key=lambda x: -x["divine"])[:40]:
-                    self.tree.insert(pid, "end", text=f"{it['qty']} × {it['name']}" + ("" if it["priced"] else " ?"),
-                                     values=("", fmt(it["divine"] * rate, 0), fmt(it["divine"], 3)))
-            total = w.total()
-            self.total.configure(text=t("Итого: {div} div  ({ex} ex)", div=fmt(total, 2), ex=fmt(total * rate, 0)))
+            if w.version != self.shown_version:          # перерисовываем только при новых данных
+                self.shown_version = w.version
+                self.sync_tabs()
+                self.render_table()
+                cats = {}
+                for r in self.all_rows():
+                    if not r.get("doubt"):
+                        cats[r["category"]] = cats.get(r["category"], 0) + r["divine"]
+                top = sorted(cats.items(), key=lambda kv: -kv[1])[:8]
+                self.breakdown.configure(text="   ".join(f"{c}: {fmt(v, 1)} div" for c, v in top))
         self.win.after(UI_MS, self.refresh)
 
     def toggle_debug(self):
@@ -193,6 +314,11 @@ class StashWindow:
             with self.watcher.lock:
                 self.watcher.tabs.clear()
                 self.watcher.done_keys.clear()
+                self.watcher.tab_no.clear()
+                self.watcher.version += 1
+            for v, cb in self.tab_vars.values():
+                cb.destroy()
+            self.tab_vars.clear()
             self.watcher.last_snap_sig = None
             self.log("STASH reset")
 
