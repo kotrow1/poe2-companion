@@ -275,9 +275,10 @@ class StashWindow:
                 mon = sct.monitors[1]
             try:
                 frame = np.ascontiguousarray(np.asarray(sct.grab(mon))[..., :3])
-                self.watcher.feed(frame)
-                if read_text and rect:
-                    self.watcher.hover(frame, cursor_in(rect), read_text)
+                cur = cursor_in(rect) if rect else None
+                self.watcher.feed(frame, cur)
+                if read_text and cur:
+                    self.watcher.hover(frame, cur, read_text)
             except Exception as e:
                 self.log(f"STASH grab error: {e}")
                 time.sleep(1)

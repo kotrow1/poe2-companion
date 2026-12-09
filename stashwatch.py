@@ -124,7 +124,7 @@ class Watcher:
         self.worker.start()
 
     # ---------- кадры ----------
-    def feed(self, frame):
+    def feed(self, frame, cursor=None):
         loc = find_banner(frame, self.banner)
         if loc is None:
             if self.open:
@@ -147,6 +147,11 @@ class Watcher:
         self.prev_sig = sig
         if self.stable != STABLE_FRAMES:
             return
+        if cursor is not None:
+            px, py = cursor[0] - (loc[0] + PANEL_OFF[0]), cursor[1] - (loc[1] + PANEL_OFF[1])
+            if 0 <= px < PANEL_OFF[2] and 0 <= py < PANEL_OFF[3]:
+                self.stable = 0      # мышь над ячейками — там подсказка, она закрывает ячейки и закладки:
+                return               # не снимаем, ждём, пока мышь уйдёт (подсказку читает hover)
         if changed_pixels(sig, self.last_snap_sig) <= NEW_PIX:
             return                                       # та же картинка, что уже снята
         self.last_snap_sig = sig
@@ -209,9 +214,11 @@ class Watcher:
             self.busy = ""
 
     def _apply_learned(self, lay, hits):
-        """Ячейки, уже прочитанные по подсказке, — точно: название из памяти, а не по значку."""
+        """Ячейки, уже прочитанные по подсказке, — точно: название из памяти, а не по значку.
+        На вкладке эссенций строка — один тип, столбец — тир: прочитанная стопка задаёт тип всей своей строки."""
         if not self.learned:
             return
+        known = []
         for h in hits:
             if not h.occupied:
                 continue
@@ -220,6 +227,27 @@ class Watcher:
                 if name != h.name:
                     self.log(f"STASH learned slot {h.x},{h.y}: {h.name} -> {name}")
                 h.name, h.category, h.score = name, self.catalog.price(name).category, 1.0
+                known.append(h)
+        sc = self.scanner
+        for k in known:
+            m = getattr(sc, "ESS_RE", None) and sc.ESS_RE.match(k.name)
+            if not m:
+                continue
+            base = m.group(2)
+            kb = 0 if k.x < (sc.ESS_BLOCKS[0] + sc.ESS_BLOCKS[1]) / 2 else 1          # левый или правый блок
+            bx = sc.ESS_BLOCKS[kb] * sc.size / 46.0
+            for h in hits:
+                if h is k or h.score >= 1.0 or abs(h.y - k.y) > 15:
+                    continue
+                hb = 0 if h.x < (sc.ESS_BLOCKS[0] + sc.ESS_BLOCKS[1]) / 2 else 1
+                col = round((h.x - bx) / (50.7 * sc.size / 46.0))
+                if hb != kb or not 0 <= col <= 3:
+                    continue
+                name = f"{sc.ESS_TIERS[col]}Essence of {base}"
+                if self.catalog.price(name):
+                    if name != h.name:
+                        self.log(f"STASH row of learned {k.name}: {h.x},{h.y} {h.name} -> {name}")
+                    h.name, h.category, h.score = name, "Essences", max(h.score, 0.99)
 
     # ---------- подсказка при наведении ----------
     def hover(self, frame, cursor, ocr):
@@ -285,8 +313,8 @@ class Watcher:
             div += value
             doubt = bool(p) and (any(value >= v and h.score < sc for v, sc in DOUBT_RULES)
                                  or (h.category in UNSURE_CATS and value >= 2.0))
-            if h.score >= 1.0:
-                doubt = False                                # ячейка узнана по подсказке — точно
+            if h.score >= 0.99:
+                doubt = False                                # ячейка (или её строка эссенций) узнана по подсказке
             items.append(dict(name=h.name, category=h.category, qty=h.qty, qty_read=h.qty_read, score=h.score,
                               x=h.x, y=h.y, each=p.divine if p else 0.0, divine=round(value, 5), priced=bool(p),
                               doubt=doubt))

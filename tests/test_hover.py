@@ -63,6 +63,31 @@ def test_watcher_hover_updates_stack():
         assert w.learned.lookup(lay, 78, 296) == "Essence of Sorcery"
 
 
+def test_learned_essence_sets_row():
+    import stashscan
+    names = ["Lesser Essence of Haste", "Essence of Haste", "Greater Essence of Haste", "Essence of Sorcery",
+             "Greater Essence of Sorcery", "Essence of Flames"]
+    price = lambda n: types.SimpleNamespace(name=n, category="Essences", divine=1.0) if n in names else None
+    cat = types.SimpleNamespace(price=price, ex_per_div=100)
+    sc = stashscan.Scanner([])
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.catalog, w.scanner, w.log = cat, sc, (lambda *a: None)
+    lay = np.random.RandomState(4).rand(64, 64).astype(np.float32)
+    lay -= lay.mean(); lay /= np.linalg.norm(lay)
+    with tempfile.TemporaryDirectory() as d:
+        w.learned = hover.LearnedSlots(os.path.join(d, "l.json"))
+        w.learned.learn(lay, 414, 183, "Essence of Haste")             # правый блок, столбец 1 (обычная)
+        H = stashscan.Hit
+        hits = [H("Essence of Sorcery", "Essences", 414, 183, 46, 0.8, True),     # прочитанная
+                H("Essence of Flames", "Essences", 465, 183, 46, 0.8, True),      # та же строка, Greater
+                H("Essence of Flames", "Essences", 364, 183, 46, 0.8, True),      # та же строка, Lesser
+                H("Essence of Flames", "Essences", 78, 183, 46, 0.8, True),       # левый блок — не трогаем
+                H("Essence of Sorcery", "Essences", 414, 296, 46, 0.8, True)]     # другая строка
+        w._apply_learned(lay, hits)
+        assert [h.name for h in hits] == ["Essence of Haste", "Greater Essence of Haste", "Lesser Essence of Haste",
+                                          "Essence of Flames", "Essence of Sorcery"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
