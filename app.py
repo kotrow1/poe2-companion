@@ -6,7 +6,10 @@ PoE2 Companion — помощник по актам Path of Exile 2.
 Программа ничего не нажимает и не кликает в игре: только читает лог и показывает окно.
 """
 import json
+import logging
+import logging.handlers
 import os
+import traceback
 import sys
 import time
 import tkinter as tk
@@ -31,6 +34,22 @@ DEFAULTS = {"log_path": "", "lang": "", "alpha": 0.86, "font": 11, "overlay": Tr
             "locked": False, "x": None, "y": 60, "auto_update": True}
 GREEN, AMBER, RED, GRAY, TEXT = "#66bb6a", "#ffb300", "#ef5350", "#9e9e9e", "#eeeeee"
 POLL_MS = 400
+LOG = logging.getLogger("companion")
+
+
+def setup_diag_log():
+    """Журнал программы companion.log рядом с ней: что прочитала из лога игры и что показала.
+    До 1 МБ + одна старая копия. Пишем только строки зон/уровней — не чат."""
+    LOG.setLevel(logging.INFO)
+    if LOG.handlers:
+        return
+    try:
+        h = logging.handlers.RotatingFileHandler(os.path.join(APP_DIR, "companion.log"), maxBytes=1_000_000,
+                                                 backupCount=1, encoding="utf-8")
+    except OSError:
+        return
+    h.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+    LOG.addHandler(h)
 UPDATE_EVERY = 6 * 3600
 
 
@@ -68,6 +87,8 @@ class App:
         self.area_level, self.pending_area = 0, None
         self.char, self.char_level = "", 0
         self.upd = None                     # последний выпуск, если новее
+        LOG.info("START version=%s frozen=%s lang=%s route=%s zones=%d", updater.VERSION, FROZEN, i18n.LANG,
+                 route_path(), len(self.route.zones))
         root.title(f"PoE2 Companion {updater.VERSION}")
         root.geometry("460x330")
         root.minsize(420, 300)
@@ -116,6 +137,7 @@ class App:
         cb.pack(side="left", padx=6)
         cb.bind("<<ComboboxSelected>>", lambda e: self.change_lang())
         ttk.Button(row2, text=t("Сбросить таймер"), command=self.reset_timer).pack(side="left", padx=(14, 0))
+        ttk.Button(row2, text=t("Журнал"), command=self.open_diag).pack(side="left", padx=(8, 0))
         self.upd_btn = ttk.Button(f, text="", command=self.install_update)
         self.about = ttk.Label(f, text=t("Версия {v} · Created by kotrow", v=updater.VERSION), foreground=GRAY,
                                cursor="hand2")
@@ -158,6 +180,7 @@ class App:
 
     def open_log(self, path):
         self.tail = LogTail(path) if path and os.path.isfile(path) else None
+        LOG.info("GAMELOG %s %s", "open" if self.tail else "not-found", path or "-")
         if self.tail:
             self.cfg["log_path"] = path
             save_config(self.cfg)
@@ -168,6 +191,16 @@ class App:
             self.log_lbl.configure(text=self.tail.path, foreground=GRAY)
         else:
             self.log_lbl.configure(text=t("не найден — укажи Client.txt в папке игры (logs)"), foreground=AMBER)
+
+    def open_diag(self):
+        p = os.path.join(APP_DIR, "companion.log")
+        if not os.path.isfile(p):
+            messagebox.showinfo("PoE2 Companion", t("Журнал пока пуст"))
+            return
+        try:
+            os.startfile(p)                     # Windows: откроется в Блокноте
+        except AttributeError:
+            webbrowser.open("file://" + p)
 
     def reset_timer(self):
         self.splits.start, self.splits.marks = time.time(), {}
@@ -226,6 +259,7 @@ class App:
 
         def done():
             self.notes.set(self.zone_name, txt.get("1.0", "end"))
+            LOG.info("NOTE zone=%r saved=%s", self.zone_name, bool(self.notes.get(self.zone_name)))
             win.destroy()
             self.render()
         ttk.Button(win, text=t("Сохранить"), command=done).pack(pady=(0, 8))
@@ -286,22 +320,45 @@ class App:
     # ======== цикл ========
     def poll(self):
         changed = False
-        if self.tail:
-            for ev in self.tail.read_events():
-                changed = True
-                if isinstance(ev, Area):
-                    self.pending_area = ev.level
-                elif isinstance(ev, Zone):
-                    self.zone_name = ev.name
-                    self.zone = self.route.find(ev.name)
-                    if self.pending_area:
-                        self.area_level, self.pending_area = self.pending_area, None
-                    self.splits.on_zone(self.zone)
-                elif isinstance(ev, LevelUp):
-                    self.char, self.char_level = ev.character, ev.level
-        if changed or self.splits.start:
-            self.render()
+        try:
+            if self.tail:
+                self.tail.read_events()
+                for line, ev in self.tail.trace:          # по порядку: строка лога, потом как её поняли
+                    LOG.info("%s %s", "RAW" if ev else "UNPARSED", line[-300:])
+                    if ev:
+                        changed = True
+                        self.handle(ev)
+                self.tail.trace.clear()
+            if changed or self.splits.start:
+                self.render()
+        except Exception:
+            LOG.error("ERROR %s", traceback.format_exc())
         self.root.after(POLL_MS if not self.splits.start else 1000, self.poll)
+
+    def handle(self, ev):
+        if isinstance(ev, Area):
+            self.pending_area = ev.level
+            LOG.info("AREA level=%d code=%s", ev.level, ev.code)
+        elif isinstance(ev, Zone):
+            self.zone_name = ev.name
+            self.zone = self.route.find(ev.name)
+            if self.pending_area:
+                self.area_level, self.pending_area = self.pending_area, None
+            before = dict(self.splits.marks)
+            self.splits.on_zone(self.zone)
+            z = self.zone
+            kind, _ = level_advice(self.char_level, self.area_level)
+            nxt = self.route.next_zone(z)
+            LOG.info("ZONE %r -> %s | area=%s char=%s advice=%s | boss=%r tips=%d note=%s | next=%r",
+                     ev.name, f"act {z.act} #{z.index}" + (" town" if z.town else "") if z else "NOT-IN-ROUTE",
+                     self.area_level or "?", self.char_level or "?", kind or "ok", z.boss if z else "",
+                     len(self.route.tips(z, i18n.LANG)), bool(self.notes.get(ev.name)), nxt.name if nxt else None)
+            for act, sec in self.splits.marks.items():
+                if act not in before:
+                    LOG.info("SPLIT act=%d time=%s best=%s", act, fmt_time(sec), fmt_time(self.splits.best.get(act, sec)))
+        elif isinstance(ev, LevelUp):
+            self.char, self.char_level = ev.character, ev.level
+            LOG.info("LEVEL %s (%s) -> %d", ev.character, ev.char_class, ev.level)
 
     # ======== обновления ========
     def check_update(self):
@@ -311,12 +368,13 @@ class App:
             save_config(self.cfg)
             try:
                 info = updater.check(timeout=6)
+                LOG.info("UPDATE latest=%s current=%s", info["version"], updater.VERSION)
                 if updater.is_newer(info["version"]):
                     self.upd = info
                     self.upd_btn.configure(text=t("Установить версию {v}", v=info["version"]))
                     self.upd_btn.grid(row=7, column=0, columnspan=3, sticky="w", pady=(10, 0))
-            except updater.UpdateError:
-                pass
+            except updater.UpdateError as e:
+                LOG.info("UPDATE check failed: %s", e)
         self.root.after(30 * 60 * 1000, self.check_update)
 
     def install_update(self):
@@ -324,7 +382,9 @@ class App:
             return
         try:
             updater.install(self.upd)
+            LOG.info("UPDATE installed %s", self.upd["version"])
         except updater.UpdateError as e:
+            LOG.info("UPDATE install failed: %s", e)
             messagebox.showerror("PoE2 Companion", str(e))
             return
         messagebox.showinfo("PoE2 Companion", t("Обновлено до {v} — перезапусти программу", v=self.upd["version"]))
@@ -355,6 +415,7 @@ def main():
         sys.exit(selftest())
     if FROZEN:
         updater.cleanup_old_exe()
+    setup_diag_log()
     cfg = load_config()
     i18n.set_lang(cfg.get("lang") or i18n.detect())
     root = tk.Tk()

@@ -42,6 +42,19 @@ def test_tail_reads_incrementally():
         assert tail.read_events() == []
 
 
+def test_tail_trace_marks_unparsed():
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "Client.txt")
+        with open(p, "w") as f:
+            f.write(LOG + "2026/12/11 19:06:00 1 a [INFO Client 1] [SCENE] New Format {Clearfell}\n"
+                    "2026/12/11 19:06:01 1 a [INFO Client 1] #Global: chat message\n")
+        tail = LogTail(p)
+        tail.read_events()
+        kinds = [("ok" if ev else "unparsed") for _, ev in tail.trace]
+        assert kinds.count("ok") == 5 and kinds.count("unparsed") == 1       # (null) и чат не пишем
+        assert "New Format" in [line for line, ev in tail.trace if ev is None][0]
+
+
 def test_route_and_tips():
     r = Route.load(os.path.join(ROOT, "data", "route.json"))
     z = r.find("Riverbank")                       # «The» в начале не обязателен

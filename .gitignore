@@ -10,3 +10,4 @@ build/
 selftest.txt
 *.exe.old
 *.exe.new
+companion.log*

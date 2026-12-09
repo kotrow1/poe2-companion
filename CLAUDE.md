@@ -21,7 +21,14 @@
 | `updater.py`, `paths.py`, `i18n.py` | Как в poecraft: обновление из GitHub Releases (исходники — архивом, exe — файлом с SHA-256), папка программы, `t()` + словарь `EN` |
 | `tests/` | `test_core.py` (лог, маршрут, уровни, таймер, заметки), `test_i18n.py`, `test_updater.py` — без сети и Windows |
 
-Пользовательское (не в git, обновление не трогает): `config.json`, `notes.json`, `splits.json`.
+Пользовательское (не в git, обновление не трогает): `config.json`, `notes.json`, `splits.json`, `companion.log`.
+
+## Журнал программы (0.1.1)
+`companion.log` рядом с программой (кнопка «Журнал»), до 1 МБ + `.1`. Строки: `START`, `GAMELOG open/not-found`,
+`RAW` / `UNPARSED` (строки лога игры с подсказками `HINTS`; UNPARSED — похоже на нужное, но не разобрано →
+менять регулярки в `logwatch.py`), `AREA`, `ZONE 'имя' -> act N #i | area/char/advice | boss/tips/note | next`
+(`NOT-IN-ROUTE` — зоны нет в `route.json`), `LEVEL`, `SPLIT`, `NOTE`, `UPDATE`, `ERROR` (трассировка, цикл не падает).
+Чат не пишется. Пользователь присылает журнал для разбора — по нему чинить разбор лога и маршрут.
 
 ## Данные маршрута
 - Источник советов — текст гайда, который прислал пользователь (ранняя версия игры: акты 1–4 + интерлюдии),

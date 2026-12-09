@@ -22,6 +22,8 @@ SCENE_RE = re.compile(r"\[SCENE\] Set Source \[(.+?)\]")
 ENTERED_RE = re.compile(r": You have entered (.+?)\.?\s*$")
 LEVEL_RE = re.compile(r": (\S+) \(([^)]+)\) is now level (\d+)")
 SKIP_SCENES = {"(null)", "(unknown)", ""}
+# строки, похожие на нужные: если такая не разобралась — формат лога поменялся (пишем в журнал программы)
+HINTS = ("[SCENE]", "Generating level", "is now level", "You have entered")
 
 
 @dataclass
@@ -76,6 +78,7 @@ class LogTail:
         self.pos = None
         self.backlog = backlog
         self.buf = b""
+        self.trace = []           # [(строка, событие или None)] — для журнала программы; забирает app
 
     def read_events(self):
         try:
@@ -97,7 +100,12 @@ class LogTail:
         self.buf = lines.pop()                       # недописанная строка — дочитаем в следующий раз
         out = []
         for raw in lines:
-            ev = parse_line(raw.decode("utf-8", "replace").rstrip("\r"))
+            line = raw.decode("utf-8", "replace").rstrip("\r")
+            ev = parse_line(line)
             if ev:
                 out.append(ev)
+                self.trace.append((line, ev))
+            elif any(h in line for h in HINTS) and not any(f"[{s}]" in line for s in SKIP_SCENES if s):
+                self.trace.append((line, None))       # похоже на нужное, но не разобрали
+        del self.trace[:-500]
         return out

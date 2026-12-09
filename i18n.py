@@ -42,6 +42,8 @@ EN = {
     "Шрифт": "Font",
     "Язык": "Language",
     "Сбросить таймер": "Reset timer",
+    "Журнал": "Log",
+    "Журнал пока пуст": "The log is empty so far",
     "Сохранить": "Save",
     "Версия {v} · Created by kotrow": "Version {v} · Created by kotrow",
     "Сейчас: {zone} · {who}": "Now: {zone} · {who}",
