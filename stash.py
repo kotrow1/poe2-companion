@@ -10,6 +10,7 @@ import urllib.request
 from dataclasses import dataclass, field
 
 NINJA = "https://poe.ninja/poe2/api"
+CDN = "https://web.poecdn.com"            # картинки предметов (официальный CDN игры)
 CATEGORIES = ("Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols", "Runes", "Ritual",
               "Expedition", "Delirium", "Breach", "UncutGems", "LineageSupportGems")
 UA = {"User-Agent": "poe2-companion"}
@@ -39,6 +40,8 @@ class Price:
     name: str
     category: str
     divine: float
+    id: str = ""
+    icon: str = ""          # путь к картинке в кэше (для распознавания с экрана)
 
 
 class Catalog:
@@ -75,8 +78,18 @@ class Catalog:
             d = json.loads(_get(f"{NINJA}/economy/exchange/current/overview?league={q}&type={cat}"))
             rate = rate or d.get("core", {}).get("rates", {}).get("exalted", 0.0)
             prices = {l["id"]: l.get("primaryValue") or 0.0 for l in d.get("lines", [])}
-            out += [dict(name=it["name"], category=cat, divine=prices.get(it["id"], 0.0))
-                    for it in d.get("items", [])]
+            for it in d.get("items", []):
+                icon = os.path.join(self.dir, "icons", f"{cat}__{it['id']}.png")
+                if it.get("image") and not os.path.isfile(icon):
+                    try:
+                        os.makedirs(os.path.dirname(icon), exist_ok=True)
+                        data = _get(CDN + it["image"])
+                        with open(icon, "wb") as f:
+                            f.write(data)
+                    except Exception:
+                        icon = ""
+                out.append(dict(name=it["name"], category=cat, divine=prices.get(it["id"], 0.0), id=it["id"],
+                                icon=icon if os.path.isfile(icon) else ""))
         tmp = pf + ".part"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"league": self.league, "ex_per_div": rate, "time": time.time(), "items": out}, f,
