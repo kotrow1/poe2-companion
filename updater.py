@@ -19,7 +19,7 @@ import zipfile
 from i18n import t
 from paths import APP_DIR, FROZEN
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 REPO = "kotrow1/poe2-companion"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases"

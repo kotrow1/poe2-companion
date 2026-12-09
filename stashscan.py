@@ -56,10 +56,12 @@ class Scanner:
                 continue
             full = cv2.resize(im[..., :3], (size, size), interpolation=cv2.INTER_AREA)
             fm = (cv2.resize(im[..., 3], (size, size)) > 128).astype(np.uint8)
+            fm[:int(size * 0.32), :int(size * 0.62)] = 0        # там цифры количества — они закрывают значок
             if fm.sum() < size * size * 0.12:
                 continue
             half = cv2.resize(im[..., :3], (h, h), interpolation=cv2.INTER_AREA)
             hm = (cv2.resize(im[..., 3], (h, h)) > 128).astype(np.uint8)
+            hm[:int(h * 0.32), :int(h * 0.62)] = 0
             self.t.append((p, full, fm, half, hm))
         # одинаковые картинки (тиры одной сферы) — одна группа
         self.same = {}

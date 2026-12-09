@@ -85,6 +85,7 @@ class Watcher:
         self.pending = {}            # ключ вкладки -> снимок, ещё не разобранный (берём последний)
         self.done_keys = {}          # ключ вкладки -> отпечаток последнего разобранного снимка
         self.tabs = {}
+        self.labels = []             # [(ключ, уменьшенная картинка закладки)] — узнаём вкладку по похожести
         self.busy = ""
         self.lock = threading.Lock()
         self.worker = threading.Thread(target=self._work, daemon=True)
@@ -115,8 +116,8 @@ class Watcher:
         if self.last_snap_sig is not None and float(np.abs(sig - self.last_snap_sig).mean()) < CHANGE:
             return                                       # та же картинка, что уже снята
         self.last_snap_sig = sig
-        key, _tab = tab_key(crop(frame, loc, TABBAR_OFF))
-        key = key or "unknown"
+        key, tab = tab_key(crop(frame, loc, TABBAR_OFF))
+        key = self._known_tab(key, tab) if key else "unknown"
         snap = stashscan.snapshot_key(panel)
         with self.lock:
             if self.done_keys.get(key) == snap:
@@ -126,6 +127,22 @@ class Watcher:
         if first:
             self.q.put(key)
         self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
+
+    def _known_tab(self, key, tab):
+        """Та же закладка может дать чуть другой отпечаток (сдвиг на пиксель, подсветка) — сравниваем
+        с уже виденными по похожести картинки; похожа — тот же ключ."""
+        small = cv2.resize(cv2.cvtColor(tab, cv2.COLOR_BGR2GRAY), (96, 12), interpolation=cv2.INTER_AREA).astype(np.float32)
+        best_key, best = None, 1e9
+        for k, (img, width) in self.labels:
+            if abs(width - tab.shape[1]) > 10:
+                continue
+            d = float(np.abs(img - small).mean())
+            if d < best:
+                best_key, best = k, d
+        if best_key is not None and best < 14:
+            return best_key
+        self.labels.append((key, (small, tab.shape[1])))
+        return key
 
     # ---------- фоновый разбор ----------
     def _work(self):
@@ -161,8 +178,20 @@ class Watcher:
         for h in occ:
             cats[h.category] = cats.get(h.category, 0) + 1
         name = max(cats, key=cats.get) if cats else "—"
+        content = sorted((i["name"], i["qty"]) for i in items)
         with self.lock:
-            self.tabs[key] = dict(items=items, divine=div, time=time.time(), name=name, empty=len(hits) - len(occ))
+            old = self.tabs.get(key)
+            if old and len(content) < len(old.get("content", [])) and set(content) <= set(old["content"]):
+                # меньше стопок, и все они уже были — часть ячеек закрыта (подсказка под мышью): оставляем прежнее
+                self.done_keys[key] = snap
+                self.log(f"STASH tab {key}: {len(content)} < {len(old['content'])} stacks, looks covered — kept previous")
+                return
+            for other, tab in list(self.tabs.items()):     # то же содержимое под другим ключом — та же вкладка
+                if other != key and content and tab.get("content") == content:
+                    del self.tabs[other]
+                    self.log(f"STASH tab {other} has the same content as {key} — merged")
+            self.tabs[key] = dict(items=items, divine=div, time=time.time(), name=name, empty=len(hits) - len(occ),
+                                  content=content)
             self.done_keys[key] = snap
         self.log(f"STASH scan tab={key} ({name}) {sec:.1f}s: {len(occ)} stacks, {len(hits) - len(occ)} empty, "
                  f"{div:.3f} div = {div * rate:.0f} ex")
