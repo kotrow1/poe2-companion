@@ -18,7 +18,10 @@ PANEL_OFF = (-215, 78, 590, 580)      # x, y, ширина, высота обл�
 TABBAR_OFF = (-220, 44, 600, 26)      # полоса закладок
 BANNER_MIN = 0.85
 STABLE_FRAMES = 2                     # столько одинаковых кадров подряд — вкладка устоялась
-CHANGE = 3.0                          # средняя разница (0..255) уменьшенных кадров — «вкладка сменилась»
+PIX_DIFF = 40                         # пиксель «изменился», если яркость отличается больше
+STILL_PIX = 60                        # меньше стольких изменившихся пикселей между кадрами — картинка стоит
+NEW_PIX = 25                          # больше стольких отличий от прошлого снимка — снимаем заново
+                                      # (даже смена одной цифры 398 -> 397 — это десятки пикселей)
 
 
 def find_banner(frame, banner):
@@ -69,7 +72,13 @@ def tab_key(tabbar):
 
 
 def signature(img):
-    return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+
+def changed_pixels(a, b):
+    if a is None or b is None or a.shape != b.shape:
+        return 10 ** 9
+    return int(np.count_nonzero(cv2.absdiff(a, b) > PIX_DIFF))
 
 
 class Watcher:
@@ -106,14 +115,14 @@ class Watcher:
         if panel.shape[0] < 100 or panel.shape[1] < 100:
             return
         sig = signature(panel)
-        if self.prev_sig is not None and float(np.abs(sig - self.prev_sig).mean()) < CHANGE:
+        if changed_pixels(sig, self.prev_sig) < STILL_PIX:
             self.stable += 1
         else:
             self.stable = 0
         self.prev_sig = sig
         if self.stable != STABLE_FRAMES:
             return
-        if self.last_snap_sig is not None and float(np.abs(sig - self.last_snap_sig).mean()) < CHANGE:
+        if changed_pixels(sig, self.last_snap_sig) <= NEW_PIX:
             return                                       # та же картинка, что уже снята
         self.last_snap_sig = sig
         key, tab = tab_key(crop(frame, loc, TABBAR_OFF))
@@ -178,14 +187,23 @@ class Watcher:
         for h in occ:
             cats[h.category] = cats.get(h.category, 0) + 1
         name = max(cats, key=cats.get) if cats else "—"
-        content = sorted((i["name"], i["qty"]) for i in items)
         with self.lock:
             old = self.tabs.get(key)
-            if old and len(content) < len(old.get("content", [])) and set(content) <= set(old["content"]):
-                # меньше стопок, и все они уже были — часть ячеек закрыта (подсказка под мышью): оставляем прежнее
-                self.done_keys[key] = snap
-                self.log(f"STASH tab {key}: {len(content)} < {len(old['content'])} stacks, looks covered — kept previous")
-                return
+            if old:
+                # ячейка прежней стопки: видна пустой — стопку потратили; не видна вовсе — закрыта (подсказка под
+                # мышью, окно) — тогда берём прежнее значение этой стопки
+                near = lambda a, b: abs(a["x"] - b.x) < 14 and abs(a["y"] - b.y) < 14
+                for it in old["items"]:
+                    if any(abs(it["x"] - n["x"]) < 14 and abs(it["y"] - n["y"]) < 14 for n in items):
+                        continue
+                    if any(near(it, h) for h in hits):
+                        self.log(f"STASH tab {key}: {it['qty']} x {it['name']} gone (slot empty) — spent")
+                        continue
+                    carried = dict(it, carried=True)
+                    items.append(carried)
+                    div += carried["divine"]
+                    self.log(f"STASH tab {key}: {it['qty']} x {it['name']} not visible — kept previous")
+            content = sorted((i["name"], i["qty"]) for i in items)
             for other, tab in list(self.tabs.items()):     # то же содержимое под другим ключом — та же вкладка
                 if other != key and content and tab.get("content") == content:
                     del self.tabs[other]
