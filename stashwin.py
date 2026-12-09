@@ -45,7 +45,7 @@ class StashWindow:
         self.win.title(t("Стэш"))
         self.win.geometry("560x480")
         self.win.attributes("-topmost", True)
-        self.watcher, self.catalog, self.error = None, None, ""
+        self.watcher, self.catalog, self.error, self.loading = None, None, "", None
         self.running = True
         self.debug_dir = os.path.join(app.app_dir, "stash_debug")
         self.build()
@@ -92,7 +92,10 @@ class StashWindow:
             import cv2
             import stashscan
             import stashwatch
-            cat = stash.Catalog(os.path.join(self.app.app_dir, "prices"), league, log=self.log).load()
+            self.loading = stash.Catalog(os.path.join(self.app.app_dir, "prices"), league, log=self.log)
+            cat = self.loading.load()
+            self.loading = None
+            self.log("STASH building icon templates ...")
             scanner = stashscan.Scanner(list(cat.by_name.values()))
             with open(os.path.join(RES_DIR, "data", "digits.json"), encoding="utf-8") as f:
                 digits = stashscan.DigitReader(json.load(f))
@@ -142,7 +145,14 @@ class StashWindow:
         if self.error:
             self.status.configure(text=t("Ошибка: {e}", e=self.error))
         elif not w:
-            pass
+            cat = getattr(self, "loading", None)
+            prog = cat.progress if cat else ""
+            if prog.startswith("icons"):
+                self.status.configure(text=t("Скачиваю значки предметов: {p} (только первый раз)", p=prog.split()[1]))
+            elif prog:
+                self.status.configure(text=t("Загружаю цены: {p}", p=prog.split()[1]))
+            else:
+                self.status.configure(text=t("Готовлю распознавание…"))
         else:
             rate = self.catalog.ex_per_div
             queued = w.q.qsize() + (1 if w.busy else 0)

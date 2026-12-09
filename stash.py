@@ -49,6 +49,7 @@ class Catalog:
 
     def __init__(self, cache_dir, league="Standard", log=lambda *a: None):
         self.dir, self.league, self.log = cache_dir, league, log
+        self.progress = ""          # для окна: что сейчас качается
         self.by_name, self.ex_per_div, self.updated = {}, 0.0, 0.0
         os.makedirs(cache_dir, exist_ok=True)
 
@@ -72,29 +73,49 @@ class Catalog:
         return self
 
     def _download(self, pf):
-        out, rate = [], 0.0
+        from concurrent.futures import ThreadPoolExecutor
+        out, rate, need = [], 0.0, []
         q = urllib.parse.quote(self.league)
-        for cat in CATEGORIES:
+        self.log(f"PRICES download {self.league} ...")
+        for i, cat in enumerate(CATEGORIES, 1):
+            self.progress = f"prices {i}/{len(CATEGORIES)}"
             d = json.loads(_get(f"{NINJA}/economy/exchange/current/overview?league={q}&type={cat}"))
             rate = rate or d.get("core", {}).get("rates", {}).get("exalted", 0.0)
             prices = {l["id"]: l.get("primaryValue") or 0.0 for l in d.get("lines", [])}
             for it in d.get("items", []):
                 icon = os.path.join(self.dir, "icons", f"{cat}__{it['id']}.png")
                 if it.get("image") and not os.path.isfile(icon):
-                    try:
-                        os.makedirs(os.path.dirname(icon), exist_ok=True)
-                        data = _get(CDN + it["image"])
-                        with open(icon, "wb") as f:
-                            f.write(data)
-                    except Exception:
-                        icon = ""
+                    need.append((CDN + it["image"], icon))
                 out.append(dict(name=it["name"], category=cat, divine=prices.get(it["id"], 0.0), id=it["id"],
-                                icon=icon if os.path.isfile(icon) else ""))
+                                icon=icon))
+        os.makedirs(os.path.join(self.dir, "icons"), exist_ok=True)
+        done, failed = [0], [0]
+
+        def fetch(job):
+            url, path = job
+            try:
+                data = _get(url)
+                with open(path + ".part", "wb") as f:
+                    f.write(data)
+                os.replace(path + ".part", path)
+            except Exception:
+                failed[0] += 1
+            done[0] += 1
+            self.progress = f"icons {done[0]}/{len(need)}"
+        if need:
+            self.log(f"ICONS downloading {len(need)} ...")
+            with ThreadPoolExecutor(8) as ex:              # параллельно: по одному — несколько минут
+                list(ex.map(fetch, need))
+            self.log(f"ICONS done: {len(need) - failed[0]} ok, {failed[0]} failed")
+        for o in out:
+            if not os.path.isfile(o["icon"]):
+                o["icon"] = ""
         tmp = pf + ".part"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"league": self.league, "ex_per_div": rate, "time": time.time(), "items": out}, f,
                       ensure_ascii=False)
         os.replace(tmp, pf)
+        self.progress = ""
         self.log(f"PRICES {self.league}: {len(out)} items, 1 div = {rate} ex")
 
     def price(self, name):
