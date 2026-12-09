@@ -1,0 +1,12 @@
+config.json
+notes.json
+splits.json
+backup/
+__pycache__/
+*.pyc
+dist/
+build/
+*.spec
+selftest.txt
+*.exe.old
+*.exe.new

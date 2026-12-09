@@ -1,0 +1,80 @@
+"""Язык интерфейса: русский (исходный текст в коде) и английский.
+
+t("русский текст {x}", x=...) -> строка на текущем языке. Ключ — сам русский текст; перевод на
+английский — в EN. Нет перевода — показывается русский (и тест tests/test_i18n.py это ловит).
+"""
+import ctypes
+import locale
+
+LANGS = {"ru": "Русский", "en": "English"}
+LANG = "ru"
+
+
+def set_lang(lang):
+    global LANG
+    LANG = lang if lang in LANGS else "ru"
+
+
+def detect():
+    """Язык Windows (или системы) при первом запуске: русский — ru, остальное — en."""
+    try:
+        return "ru" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x19 else "en"
+    except Exception:
+        pass
+    try:
+        return "ru" if (locale.getlocale()[0] or "").lower().startswith("ru") else "en"
+    except Exception:
+        return "ru"
+
+
+def t(text, **kw):
+    s = EN.get(text, text) if LANG == "en" else text
+    return s.format(**kw) if kw else s
+
+
+EN = {
+    "Лог игры": "Game log",
+    "Выбрать…": "Choose…",
+    "не найден — укажи Client.txt в папке игры (logs)": "not found — choose Client.txt in the game's logs folder",
+    "Показывать окно поверх игры": "Show the window above the game",
+    "Закрепить окно (не двигать мышью)": "Lock the window (no dragging)",
+    "Прозрачность": "Opacity",
+    "Шрифт": "Font",
+    "Язык": "Language",
+    "Сбросить таймер": "Reset timer",
+    "Сохранить": "Save",
+    "Версия {v} · Created by kotrow": "Version {v} · Created by kotrow",
+    "Сейчас: {zone} · {who}": "Now: {zone} · {who}",
+    "персонаж ещё не виден в логе": "character not seen in the log yet",
+    "Заметка: {zone}": "Note: {zone}",
+    "Укажи лог игры в окне программы": "Choose the game log in the program window",
+    "Зайди в игру — зона появится здесь": "Enter the game — the zone will show here",
+    "Акт {n}": "Act {n}",
+    "область {n}": "area {n}",
+    "ты {n}": "you {n}",
+    "Босс: {name}": "Boss: {name}",
+    "Советов к этой зоне нет — добавь свою заметку ✎": "No tips for this zone — add your own note ✎",
+    "советы — черновик, сверяются с 1.0": "tips are a draft, being checked against 1.0",
+    "Дальше: {name}": "Next: {name}",
+    "акт {n}: {d}": "act {n}: {d}",
+    "Установить версию {v}": "Install version {v}",
+    "Обновлено до {v} — перезапусти программу": "Updated to {v} — restart the program",
+    "Перекач на {n} ур. — опыт режется, иди дальше по сюжету": "Overlevelled by {n} — XP is reduced, move on with the story",
+    "Недокач на {n} ур. — монстры опаснее, опыт режется; подкачайся": "Underlevelled by {n} — monsters are deadlier and XP is reduced; level up",
+    "Ты ниже области на {n} ур. — будь осторожнее": "You are {n} levels below the area — be careful",
+    # updater.py
+    "выпусков не найдено (репозиторий закрыт или выпусков ещё нет)": "no releases found (private repository or no releases yet)",
+    "GitHub временно ограничил запросы, попробуй позже": "GitHub is rate-limiting requests, try later",
+    "GitHub ответил {code}": "GitHub responded {code}",
+    "нет связи с GitHub ({e})": "can't reach GitHub ({e})",
+    "непонятный ответ GitHub": "unexpected response from GitHub",
+    "в выпуске нет тега или архива": "the release has no tag or archive",
+    "скачанный архив повреждён": "the downloaded archive is damaged",
+    "в архиве нет {files}": "the archive lacks {files}",
+    "папка программы — клон git, обнови через git pull": "the program folder is a git clone, update with git pull",
+    "архив выпуска слишком большой": "the release archive is too large",
+    "в выпуске нет {name}": "the release has no {name}",
+    "скачанный файл — не программа Windows": "the downloaded file is not a Windows program",
+    "скачанный файл повреждён (не совпала контрольная сумма)": "the downloaded file is damaged (checksum mismatch)",
+    "не удалось заменить программу: {e}": "couldn't replace the program: {e}",
+}
