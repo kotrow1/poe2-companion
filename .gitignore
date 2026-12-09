@@ -11,3 +11,6 @@ selftest.txt
 *.exe.old
 *.exe.new
 companion.log*
+prices/
+stash_debug/
+stash_history.json

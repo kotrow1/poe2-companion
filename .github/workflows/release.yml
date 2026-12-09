@@ -55,7 +55,7 @@ jobs:
       - name: Сборка
         run: >
           pyinstaller --noconfirm --onefile --windowed --name PoE2Companion
-          --collect-data sv_ttk --add-data "data/route.json;data"
+          --collect-data sv_ttk --add-data "data/route.json;data" --add-data "data/digits.json;data" --add-data "data/stash_banner.png;data"
           app.py
       - name: Самопроверка exe
         shell: pwsh

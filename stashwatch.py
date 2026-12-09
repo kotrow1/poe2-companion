@@ -1,0 +1,197 @@
+"""Наблюдение за стэшем: панель открыта -> вкладка сменилась и устоялась -> снимок в очередь ->
+разбор в фоне (stashscan) -> стоимость по вкладкам. Только смотрит на экран: ничего не нажимает.
+
+Части без Windows (поиск панели, ключ вкладки, очередь) тестируются на снимках."""
+import json
+import os
+import queue
+import threading
+import time
+
+import cv2
+import numpy as np
+
+import stashscan
+
+# относительно левого верхнего угла надписи «STASH» (у окна 1920×1009; масштабируется по размеру надписи)
+PANEL_OFF = (-215, 78, 590, 580)      # x, y, ширина, высота области ячеек
+TABBAR_OFF = (-220, 44, 600, 26)      # полоса закладок
+BANNER_MIN = 0.85
+STABLE_FRAMES = 2                     # столько одинаковых кадров подряд — вкладка устоялась
+CHANGE = 3.0                          # средняя разница (0..255) уменьшенных кадров — «вкладка сменилась»
+
+
+def find_banner(frame, banner):
+    """Где надпись «STASH» (ищем в левой половине окна — справа такая же у инвентаря). -> (x, y) или None."""
+    h, w = frame.shape[:2]
+    area = frame[:min(h, 200), :w // 2]
+    if area.shape[0] < banner.shape[0] or area.shape[1] < banner.shape[1]:
+        return None
+    r = cv2.matchTemplate(area, banner, cv2.TM_CCOEFF_NORMED)
+    _, v, _, loc = cv2.minMaxLoc(r)
+    return loc if v >= BANNER_MIN else None
+
+
+def crop(frame, origin, off):
+    x, y = origin[0] + off[0], origin[1] + off[1]
+    return frame[max(0, y):max(0, y + off[3]), max(0, x):max(0, x + off[2])]
+
+
+def tab_key(tabbar):
+    """Ключ вкладки — по подсвеченной (зелёной) закладке: её текст, в двоичном виде, уменьшенный.
+    -> (ключ, картинка закладки) или (None, None)."""
+    if tabbar.size == 0:
+        return None, None
+    b, g, r = [tabbar[..., i].astype(int) for i in range(3)]
+    green = (g > r + 15) & (g > b + 25) & (g > 60)
+    cols = green.mean(0) > 0.25
+    if not cols.any():
+        return None, None
+    runs, start = [], None
+    for i, c in enumerate(list(cols) + [False]):
+        if c and start is None:
+            start = i
+        elif not c and start is not None:
+            if runs and start - runs[-1][1] < 14:          # текст разрывает зелёную заливку — склеиваем
+                runs[-1] = (runs[-1][0], i)
+            else:
+                runs.append((start, i))
+            start = None
+    x0, x1 = max(runs, key=lambda s: s[1] - s[0])
+    if x1 - x0 < 30:
+        return None, None
+    tab = tabbar[:, x0:x1]
+    g = cv2.cvtColor(tab, cv2.COLOR_BGR2GRAY)
+    g = g[3:-3, 6:-6] if g.shape[0] > 10 and g.shape[1] > 20 else g
+    small = cv2.resize(g, (24, 4), interpolation=cv2.INTER_AREA) // 48   # грубо: устойчиво к мелкому шуму
+    import hashlib
+    return "t" + hashlib.sha1(small.tobytes() + bytes([min(255, tab.shape[1] // 8)])).hexdigest()[:10], tab
+
+
+def signature(img):
+    return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA).astype(np.float32)
+
+
+class Watcher:
+    """Принимает кадры окна игры (feed), сам решает, когда снять вкладку, и разбирает снимки в фоне.
+    Результат по вкладкам — self.tabs: ключ -> dict(items, divine, time, name, hits)."""
+
+    def __init__(self, banner, scanner, digits, catalog, log=print, debug_dir=None):
+        self.banner, self.scanner, self.digits, self.catalog = banner, scanner, digits, catalog
+        self.log, self.debug_dir = log, debug_dir
+        self.open = False
+        self.prev_sig, self.stable, self.last_snap_sig = None, 0, None
+        self.q = queue.Queue()
+        self.pending = {}            # ключ вкладки -> снимок, ещё не разобранный (берём последний)
+        self.done_keys = {}          # ключ вкладки -> отпечаток последнего разобранного снимка
+        self.tabs = {}
+        self.busy = ""
+        self.lock = threading.Lock()
+        self.worker = threading.Thread(target=self._work, daemon=True)
+        self.worker.start()
+
+    # ---------- кадры ----------
+    def feed(self, frame):
+        loc = find_banner(frame, self.banner)
+        if loc is None:
+            if self.open:
+                self.log("STASH closed")
+            self.open, self.prev_sig, self.stable = False, None, 0
+            return
+        if not self.open:
+            self.log(f"STASH open at banner {loc}")
+        self.open = True
+        panel = crop(frame, loc, PANEL_OFF)
+        if panel.shape[0] < 100 or panel.shape[1] < 100:
+            return
+        sig = signature(panel)
+        if self.prev_sig is not None and float(np.abs(sig - self.prev_sig).mean()) < CHANGE:
+            self.stable += 1
+        else:
+            self.stable = 0
+        self.prev_sig = sig
+        if self.stable != STABLE_FRAMES:
+            return
+        if self.last_snap_sig is not None and float(np.abs(sig - self.last_snap_sig).mean()) < CHANGE:
+            return                                       # та же картинка, что уже снята
+        self.last_snap_sig = sig
+        key, _tab = tab_key(crop(frame, loc, TABBAR_OFF))
+        key = key or "unknown"
+        snap = stashscan.snapshot_key(panel)
+        with self.lock:
+            if self.done_keys.get(key) == snap:
+                return
+            first = key not in self.pending
+            self.pending[key] = (panel.copy(), snap, time.time())
+        if first:
+            self.q.put(key)
+        self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
+
+    # ---------- фоновый разбор ----------
+    def _work(self):
+        while True:
+            key = self.q.get()
+            with self.lock:
+                item = self.pending.pop(key, None)
+            if item is None:
+                continue
+            panel, snap, t_snap = item
+            self.busy = key
+            t0 = time.time()
+            try:
+                hits = self.scanner.scan(panel)
+                self.digits(panel, hits)
+                self.result(key, snap, panel, hits, time.time() - t0)
+            except Exception as e:
+                import traceback
+                self.log(f"STASH scan error tab={key}: {e}\n{traceback.format_exc()}")
+            self.busy = ""
+
+    def result(self, key, snap, panel, hits, sec):
+        occ = [h for h in hits if h.occupied]
+        rate = self.catalog.ex_per_div
+        items, div = [], 0.0
+        for h in sorted(occ, key=lambda h: (h.y // 25, h.x)):
+            p = self.catalog.price(h.name)
+            value = p.divine * h.qty if p else 0.0
+            div += value
+            items.append(dict(name=h.name, qty=h.qty, qty_read=h.qty_read, score=h.score, x=h.x, y=h.y,
+                              divine=round(value, 5), priced=bool(p)))
+        cats = {}
+        for h in occ:
+            cats[h.category] = cats.get(h.category, 0) + 1
+        name = max(cats, key=cats.get) if cats else "—"
+        with self.lock:
+            self.tabs[key] = dict(items=items, divine=div, time=time.time(), name=name, empty=len(hits) - len(occ))
+            self.done_keys[key] = snap
+        self.log(f"STASH scan tab={key} ({name}) {sec:.1f}s: {len(occ)} stacks, {len(hits) - len(occ)} empty, "
+                 f"{div:.3f} div = {div * rate:.0f} ex")
+        for it in items:
+            self.log(f"  {it['x']:4d},{it['y']:4d} s={it['score']:.2f} {it['qty']:6d}{'' if it['qty_read'] else '?'} x "
+                     f"{it['name']} = {it['divine'] * rate:.1f} ex" + ("" if it["priced"] else "  NO PRICE"))
+        if self.debug_dir:
+            self._save_debug(key, snap, panel, items, hits)
+
+    def _save_debug(self, key, snap, panel, items, hits):
+        try:
+            os.makedirs(self.debug_dir, exist_ok=True)
+            base = os.path.join(self.debug_dir, time.strftime("%Y%m%d-%H%M%S") + f"_{key}")
+            vis = panel.copy()
+            for h in hits:
+                color = (0, 200, 0) if h.occupied else (0, 140, 255)
+                cv2.rectangle(vis, (h.x, h.y), (h.x + h.size, h.y + h.size), color, 1)
+            cv2.imwrite(base + ".png", panel)
+            cv2.imwrite(base + "_marked.png", vis)
+            with open(base + ".json", "w", encoding="utf-8") as f:
+                json.dump({"tab": key, "snap": snap, "items": items,
+                           "all": [dict(name=h.name, x=h.x, y=h.y, score=h.score, occupied=h.occupied) for h in hits]},
+                          f, ensure_ascii=False, indent=1)
+            files = sorted(os.listdir(self.debug_dir))
+            for old in files[:-150]:                       # не больше ~50 снимков (по 3 файла)
+                os.remove(os.path.join(self.debug_dir, old))
+        except OSError as e:
+            self.log(f"STASH debug save failed: {e}")
+
+    def total(self):
+        with self.lock:
+            return sum(t["divine"] for t in self.tabs.values())

@@ -16,6 +16,11 @@ Windows 10/11 · free · no install · self-updating
 - **Your own notes** for any zone — the ✎ button, kept between runs.
 - **A run timer** with act splits compared to your best run.
 
+## Stash value (beta)
+The “Stash value” button: while that window is open, the program watches the screen. Open your stash and switch
+tabs — each tab is counted automatically (in the background, a few seconds): which stacks, how many, poe.ninja
+prices. It never presses anything. Beta: tab snapshots are saved to `stash_debug` for debugging (can be turned off).
+
 ## How it works
 The game itself writes to its log (`Client.txt` in the game's `logs` folder) which zone you entered, the area
 level and level-ups. The program only reads that file and shows a window. **It never presses or clicks anything

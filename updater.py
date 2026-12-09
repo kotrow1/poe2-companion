@@ -19,15 +19,15 @@ import zipfile
 from i18n import t
 from paths import APP_DIR, FROZEN
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 REPO = "kotrow1/poe2-companion"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_URL = f"https://github.com/{REPO}/releases"
 ISSUES_URL = f"https://github.com/{REPO}/issues/new"
 EXE_NAME = "PoE2Companion.exe"                    # файл в выпуске для собранной версии
 # что в папке программы обновление не трогает: пользовательское и служебное
-KEEP = {"config.json", "notes.json", "splits.json", "backup", ".git", "__pycache__"}
-REQUIRED = ("app.py", "logwatch.py", "route.py", "updater.py", "i18n.py", "paths.py")    # без них архив — не наш выпуск
+KEEP = {"config.json", "notes.json", "splits.json", "prices", "stash_debug", "backup", ".git", "__pycache__"}
+REQUIRED = ("app.py", "logwatch.py", "route.py", "updater.py", "i18n.py", "paths.py", "stash.py", "stashscan.py", "stashwatch.py", "stashwin.py")    # без них архив — не наш выпуск
 HEADERS = {"User-Agent": "poe2-companion-updater", "Accept": "application/vnd.github+json"}
 MAX_ZIP = 20 * 1024 * 1024
 MAX_EXE = 200 * 1024 * 1024

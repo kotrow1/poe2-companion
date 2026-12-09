@@ -242,8 +242,12 @@ class DigitReader:
         for hh in hits:
             if not hh.occupied:
                 continue
-            band = img[max(0, hh.y - 8):hh.y + 12, max(0, hh.x - 8):hh.x + 36]
-            txt = self.read(band) if band.size else ""
+            txt = ""
+            for dy in (-8, -2, -14):        # значок бывает меньше или больше ячейки — пробуем полосу пониже и повыше
+                band = img[max(0, hh.y + dy):hh.y + dy + 20, max(0, hh.x - 10):hh.x + 36]
+                txt = self.read(band) if band.size else ""
+                if txt:
+                    break
             if txt:
                 hh.qty, hh.qty_read = int(txt[:6]), True
         return hits

@@ -414,6 +414,14 @@ def selftest():
     try:
         r = Route.load(route_path())
         out.append(f"route: {len(r.zones)} zones")
+        import cv2
+        import mss  # noqa: F401
+        import stashscan
+        import stashwatch  # noqa: F401
+        with open(os.path.join(RES_DIR, "data", "digits.json"), encoding="utf-8") as f:
+            stashscan.DigitReader(json.load(f))
+        assert cv2.imread(os.path.join(RES_DIR, "data", "stash_banner.png")) is not None, "stash_banner.png"
+        out.append(f"stash: opencv {cv2.__version__}, digits + banner ok")
         root = tk.Tk()
         if sv_ttk:
             sv_ttk.set_theme("dark")
@@ -428,6 +436,11 @@ def selftest():
 
 
 def main():
+    try:                                   # реальные пиксели экрана: иначе при масштабе Windows >100% снимок съедет
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        pass
     if "--selftest" in sys.argv:
         sys.exit(selftest())
     if FROZEN:
