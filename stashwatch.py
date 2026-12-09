@@ -75,6 +75,19 @@ def tab_key(tabbar):
     return "t" + hashlib.sha1(small.tobytes() + bytes([min(255, tab.shape[1] // 8)])).hexdigest()[:10], tab
 
 
+def layout_sig(panel):
+    """Раскладка вкладки: рамки и сетка ячеек (границы), не зависят от того, что лежит. Сходство двух —
+    скалярное произведение: та же вкладка ~1.0, закрытая наполовину ~0.65, другая вкладка 0.0–0.2."""
+    e = cv2.Canny(cv2.cvtColor(panel, cv2.COLOR_BGR2GRAY), 40, 120)
+    s = cv2.resize(e.astype(np.float32), (64, 64), interpolation=cv2.INTER_AREA)
+    s -= s.mean()
+    n = float(np.linalg.norm(s))
+    return s / n if n else s
+
+
+LAYOUT_SAME = 0.5
+
+
 def signature(img):
     return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
@@ -138,7 +151,8 @@ class Watcher:
             # подсвеченной закладки не видно — экран притемнён (меню, окно поверх игры): такой кадр не считаем
             self.log("STASH skip: active tab not visible (screen dimmed or covered)")
             return
-        key = self._known_tab(key, tab)
+        lay = layout_sig(panel)
+        key = self._known_tab(key, tab, lay)
         snap = stashscan.snapshot_key(panel)
         with self.lock:
             if self.done_keys.get(key) == snap:
@@ -149,20 +163,23 @@ class Watcher:
             self.q.put(key)
         self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
 
-    def _known_tab(self, key, tab):
-        """Та же закладка может дать чуть другой отпечаток (сдвиг на пиксель, подсветка) — сравниваем
-        с уже виденными по похожести картинки; похожа — тот же ключ."""
+    def _known_tab(self, key, tab, lay):
+        """Та же вкладка: похожая закладка (сдвиг на пиксель, подсветка не мешают) И та же раскладка панели.
+        Похожие названия у разных вкладок (expedition / Essences) различаются раскладкой."""
         small = cv2.resize(cv2.cvtColor(tab, cv2.COLOR_BGR2GRAY), (96, 12), interpolation=cv2.INTER_AREA).astype(np.float32)
         best_key, best = None, 1e9
-        for k, (img, width) in self.labels:
-            if abs(width - tab.shape[1]) > 10:
+        for k, img, width, klay in self.labels:
+            if abs(width - tab.shape[1]) > 10 or float((klay * lay).sum()) < LAYOUT_SAME:
                 continue
             d = float(np.abs(img - small).mean())
             if d < best:
                 best_key, best = k, d
         if best_key is not None and best < 14:
             return best_key
-        self.labels.append((key, (small, tab.shape[1])))
+        while any(k == key for k, *_ in self.labels):       # тот же отпечаток закладки, но другая раскладка
+            key += "x"
+        self.labels.append((key, small, tab.shape[1], lay))
+        self.log(f"STASH new tab {key} (width {tab.shape[1]})")
         return key
 
     # ---------- фоновый разбор ----------
@@ -208,7 +225,10 @@ class Watcher:
                 # ячейка прежней стопки: видна пустой — стопку потратили; не видна вовсе — закрыта (подсказка под
                 # мышью, окно) — тогда берём прежнее значение этой стопки
                 near = lambda a, b: abs(a["x"] - b.x) < 14 and abs(a["y"] - b.y) < 14
+                cats_now = {i["category"] for i in items}
                 for it in old["items"]:
+                    if cats_now and it.get("category") not in cats_now:
+                        continue                         # чужая категория — это была другая вкладка, не переносим
                     if any(abs(it["x"] - n["x"]) < 14 and abs(it["y"] - n["y"]) < 14 for n in items):
                         continue
                     if any(near(it, h) for h in hits):
