@@ -21,7 +21,7 @@ def literals(node):
 
 def keys_in_code():
     found = set()
-    for name in ("app.py", "route.py", "logwatch.py", "updater.py"):
+    for name in ("app.py", "route.py", "logwatch.py", "updater.py", "stash.py", "stashwin.py"):
         tree = ast.parse(open(os.path.join(ROOT, name), encoding="utf-8").read())
         for n in ast.walk(tree):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "t" and n.args:
@@ -60,7 +60,7 @@ def test_t_not_shadowed():
     """Локальная переменная t в функции, которая зовёт t(), ломает её (UnboundLocalError)."""
     skip = (ast.ListComp, ast.GeneratorExp, ast.SetComp, ast.DictComp, ast.FunctionDef, ast.Lambda)
     bad = []
-    for name in ("app.py", "route.py", "logwatch.py", "updater.py"):
+    for name in ("app.py", "route.py", "logwatch.py", "updater.py", "stash.py", "stashwin.py"):
         tree = ast.parse(open(os.path.join(ROOT, name), encoding="utf-8").read())
         for f in ast.walk(tree):
             if not isinstance(f, ast.FunctionDef):

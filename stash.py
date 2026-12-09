@@ -1,0 +1,146 @@
+"""Оценка стэша по Ctrl+C: игрок наводит на стопку и жмёт Ctrl+C (сам), игра кладёт в буфер текст предмета —
+мы берём из него название и количество и ищем цену на poe.ninja (в Divine Orb).
+Без Windows, тестируется где угодно. Программа ничего не нажимает."""
+import json
+import os
+import re
+import time
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+
+NINJA = "https://poe.ninja/poe2/api"
+CATEGORIES = ("Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols", "Runes", "Ritual",
+              "Expedition", "Delirium", "Breach", "UncutGems", "LineageSupportGems")
+UA = {"User-Agent": "poe2-companion"}
+PRICE_TTL = 3600            # цены обновляем не чаще раза в час
+
+STACK_RE = re.compile(r"^Stack Size:\s*([\d.,\s]+?)\s*/", re.M)
+SEP = "--------"
+
+
+def _get(url, timeout=20):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read()
+
+
+def leagues():
+    """Текущие лиги экономики poe.ninja: [название]."""
+    d = json.loads(_get(f"{NINJA}/data/index-state"))
+    return [x["name"] for x in d.get("economyLeagues", [])]
+
+
+def norm(name):
+    return " ".join(name.lower().replace("’", "'").split())
+
+
+@dataclass
+class Price:
+    name: str
+    category: str
+    divine: float
+
+
+class Catalog:
+    """Цены одной лиги по названию предмета; кэш — prices_<лига>.json в cache_dir."""
+
+    def __init__(self, cache_dir, league="Standard", log=lambda *a: None):
+        self.dir, self.league, self.log = cache_dir, league, log
+        self.by_name, self.ex_per_div, self.updated = {}, 0.0, 0.0
+        os.makedirs(cache_dir, exist_ok=True)
+
+    def _file(self):
+        return os.path.join(self.dir, "prices_" + re.sub(r"[^\w.-]+", "_", self.league) + ".json")
+
+    def load(self, refresh=False):
+        pf = self._file()
+        fresh = os.path.isfile(pf) and time.time() - os.path.getmtime(pf) < PRICE_TTL
+        if refresh or not fresh:
+            try:
+                self._download(pf)
+            except Exception as e:                 # нет сети — работаем на прошлых ценах, если есть
+                self.log(f"PRICES download failed: {e}")
+                if not os.path.isfile(pf):
+                    raise
+        with open(pf, encoding="utf-8") as f:
+            data = json.load(f)
+        self.ex_per_div, self.updated = data.get("ex_per_div", 0.0), data.get("time", 0.0)
+        self.by_name = {norm(p["name"]): Price(**p) for p in data["items"]}
+        return self
+
+    def _download(self, pf):
+        out, rate = [], 0.0
+        q = urllib.parse.quote(self.league)
+        for cat in CATEGORIES:
+            d = json.loads(_get(f"{NINJA}/economy/exchange/current/overview?league={q}&type={cat}"))
+            rate = rate or d.get("core", {}).get("rates", {}).get("exalted", 0.0)
+            prices = {l["id"]: l.get("primaryValue") or 0.0 for l in d.get("lines", [])}
+            out += [dict(name=it["name"], category=cat, divine=prices.get(it["id"], 0.0))
+                    for it in d.get("items", [])]
+        tmp = pf + ".part"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"league": self.league, "ex_per_div": rate, "time": time.time(), "items": out}, f,
+                      ensure_ascii=False)
+        os.replace(tmp, pf)
+        self.log(f"PRICES {self.league}: {len(out)} items, 1 div = {rate} ex")
+
+    def price(self, name):
+        return self.by_name.get(norm(name))
+
+
+def parse_clipboard(text):
+    """Текст Ctrl+C предмета -> (название, количество) или None, если это не предмет игры."""
+    if not text or "Rarity:" not in text and "Item Class:" not in text:
+        return None
+    lines = [l.strip() for l in text.replace("\r", "").split("\n")]
+    head = []
+    for l in lines:
+        if l.startswith(SEP):
+            break
+        if l and not l.startswith(("Item Class:", "Rarity:")):
+            head.append(l)
+    if not head:
+        return None
+    name = head[-1] if len(head) == 1 else head[0]       # у валюты одна строка-название
+    m = STACK_RE.search(text)
+    qty = int(re.sub(r"[^\d]", "", m.group(1))) if m else 1
+    return name, qty
+
+
+@dataclass
+class Line:
+    name: str
+    qty: int
+    price: Price = None
+
+    @property
+    def value(self):
+        return self.price.divine * self.qty if self.price else 0.0
+
+
+@dataclass
+class Tally:
+    """Список скопированных стопок. Каждое нажатие Ctrl+C — новая строка (две стопки по 10 — это 20);
+    случайно скопировал дважды — «Отменить последнее»."""
+    lines: list = field(default_factory=list)
+
+    def add(self, name, qty, catalog):
+        ln = Line(name, qty, catalog.price(name))
+        self.lines.append(ln)
+        return ln
+
+    def undo(self):
+        return self.lines.pop() if self.lines else None
+
+    def totals(self):
+        div = sum(l.value for l in self.lines)
+        unknown = [l.name for l in self.lines if l.price is None]
+        return div, unknown
+
+    def grouped(self):
+        """По названию: (название, всего штук, цена за штуку или None, сумма в div) — по убыванию суммы."""
+        g = {}
+        for l in self.lines:
+            n, q, p, v = g.get(l.name, (l.name, 0, l.price, 0.0))
+            g[l.name] = (n, q + l.qty, p, v + l.value)
+        return sorted(g.values(), key=lambda x: -x[3])

@@ -138,6 +138,7 @@ class App:
         cb.bind("<<ComboboxSelected>>", lambda e: self.change_lang())
         ttk.Button(row2, text=t("Сбросить таймер"), command=self.reset_timer).pack(side="left", padx=(14, 0))
         ttk.Button(row2, text=t("Журнал"), command=self.open_diag).pack(side="left", padx=(8, 0))
+        ttk.Button(f, text=t("Подсчёт стэша"), command=self.open_stash).grid(row=7, column=2, sticky="e", pady=(10, 0))
         self.upd_btn = ttk.Button(f, text="", command=self.install_update)
         self.about = ttk.Label(f, text=t("Версия {v} · Created by kotrow", v=updater.VERSION), foreground=GRAY,
                                cursor="hand2")
@@ -191,6 +192,22 @@ class App:
             self.log_lbl.configure(text=self.tail.path, foreground=GRAY)
         else:
             self.log_lbl.configure(text=t("не найден — укажи Client.txt в папке игры (logs)"), foreground=AMBER)
+
+    # для окна стэша
+    app_dir = APP_DIR
+
+    def log(self, msg):
+        LOG.info("%s", msg)
+
+    def save(self):
+        save_config(self.cfg)
+
+    def open_stash(self):
+        from stashwin import StashWindow
+        if getattr(self, "stash_win", None) and self.stash_win.win.winfo_exists():
+            self.stash_win.win.lift()
+            return
+        self.stash_win = StashWindow(self)
 
     def open_diag(self):
         p = os.path.join(APP_DIR, "companion.log")
@@ -372,7 +389,7 @@ class App:
                 if updater.is_newer(info["version"]):
                     self.upd = info
                     self.upd_btn.configure(text=t("Установить версию {v}", v=info["version"]))
-                    self.upd_btn.grid(row=7, column=0, columnspan=3, sticky="w", pady=(10, 0))
+                    self.upd_btn.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
             except updater.UpdateError as e:
                 LOG.info("UPDATE check failed: %s", e)
         self.root.after(30 * 60 * 1000, self.check_update)
