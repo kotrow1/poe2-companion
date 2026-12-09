@@ -2,3 +2,4 @@ sv-ttk
 opencv-python-headless
 numpy
 mss
+winocr

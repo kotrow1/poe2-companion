@@ -14,3 +14,4 @@ companion.log*
 prices/
 stash_debug/
 stash_history.json
+learned_slots.json

@@ -38,6 +38,16 @@ def game_rect():
         return None
 
 
+def cursor_in(rect):
+    """Курсор мыши относительно клиентской области окна игры (только читаем положение)."""
+    try:
+        pt = ctypes.wintypes.POINT()
+        ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+        return pt.x - rect[0], pt.y - rect[1]
+    except Exception:
+        return None
+
+
 class StashWindow:
     def __init__(self, app):
         self.app, self.cfg, self.log = app, app.cfg, app.log
@@ -45,7 +55,7 @@ class StashWindow:
         self.win.title(t("Стэш"))
         self.win.geometry("560x480")
         self.win.attributes("-topmost", True)
-        self.watcher, self.catalog, self.error, self.loading = None, None, "", None
+        self.watcher, self.catalog, self.error, self.loading, self.learned = None, None, "", None, None
         self.running = True
         self.debug_dir = os.path.join(app.app_dir, "stash_debug")
         self.build()
@@ -67,6 +77,9 @@ class StashWindow:
         self.v_debug = tk.BooleanVar(value=self.cfg.get("stash_debug", True))
         ttk.Checkbutton(top, text=t("Сохранять снимки для отладки"), variable=self.v_debug,
                         command=self.toggle_debug).pack(side="right")
+        ttk.Label(f, text=t("Открой стэш и переключай вкладки — каждая посчитается сама. Наведи мышь на стопку — "
+                            "программа прочитает подсказку, исправит стопку и запомнит ячейку (✓)."),
+                  foreground="#9e9e9e", wraplength=860).pack(anchor="w", pady=(6, 0))
         self.status = ttk.Label(f, text=t("Загружаю цены и значки…"), foreground="#9e9e9e")
         self.status.pack(anchor="w", pady=(6, 0))
         self.breakdown = ttk.Label(f, text="", wraplength=860)
@@ -186,7 +199,7 @@ class StashWindow:
         y = self.tree.yview()[0]
         self.tree.delete(*self.tree.get_children())
         for i, r in enumerate(rows):
-            mark = "⚠ " if r.get("doubt") else ""
+            mark = "⚠ " if r.get("doubt") else ("✓ " if r.get("learned") or r.get("score", 0) >= 1.0 else "")
             tags = ("doubt",) if r.get("doubt") else (() if r["priced"] else ("noprice",))
             self.tree.insert("", "end", iid=str(i), text=mark + r["name"] + ("" if r["qty_read"] else " (?)"),
                              values=(r["tab"], fmt(r["qty"], 0), fmt(r["each"] * rate, 1) if r["priced"] else "—",
@@ -224,8 +237,10 @@ class StashWindow:
                 digits = stashscan.DigitReader(json.load(f))
             banner = cv2.imread(os.path.join(RES_DIR, "data", "stash_banner.png"))
             self.catalog = cat
+            import hover
+            self.learned = hover.LearnedSlots(os.path.join(self.app.app_dir, "learned_slots.json"))
             self.watcher = stashwatch.Watcher(banner, scanner, digits, cat, log=self.log,
-                                              debug_dir=debug)
+                                              debug_dir=debug, learned=self.learned)
             self.cfg["league"] = league
             self.log(f"STASH engine ready: {len(scanner.t)} icons, league={league}")
         except Exception as e:
@@ -244,6 +259,12 @@ class StashWindow:
             self.error = str(e)
             return
         sct = mss.mss()
+        try:
+            import ocr
+            read_text = ocr.ocr_lines
+        except Exception as e:                       # без Windows OCR — без чтения подсказки, остальное работает
+            read_text = None
+            self.log(f"HOVER disabled: {e}")
         while self.running:
             t0 = time.time()
             rect = game_rect()
@@ -253,8 +274,10 @@ class StashWindow:
             else:
                 mon = sct.monitors[1]
             try:
-                frame = np.asarray(sct.grab(mon))[..., :3]
-                self.watcher.feed(np.ascontiguousarray(frame))
+                frame = np.ascontiguousarray(np.asarray(sct.grab(mon))[..., :3])
+                self.watcher.feed(frame)
+                if read_text and rect:
+                    self.watcher.hover(frame, cursor_in(rect), read_text)
             except Exception as e:
                 self.log(f"STASH grab error: {e}")
                 time.sleep(1)
@@ -283,6 +306,8 @@ class StashWindow:
             if queued:
                 st += " · " + t("разбираю вкладок: {n}", n=queued)
             st += " · " + t("1 div = {ex} ex", ex=fmt(rate, 0))
+            if getattr(self, "learned", None):
+                st += " · " + t("запомнено ячеек: {n}", n=self.learned.count())
             self.status.configure(text=st)
             if w.version != self.shown_version:          # перерисовываем только при новых данных
                 self.shown_version = w.version

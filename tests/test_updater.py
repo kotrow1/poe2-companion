@@ -26,7 +26,7 @@ def test_versions():
 
 def test_install_keeps_user_files_and_blocks_bad_paths():
     top = "kotrow1-poe2-companion-abc123/"
-    blob = make_zip({top + "app.py": "new app", top + "logwatch.py": "same", top + "route.py": "r", top + "stash.py": "s", top + "stashscan.py": "s", top + "stashwatch.py": "s", top + "stashwin.py": "s", top + "updater.py": "u", top + "i18n.py": "i", top + "paths.py": "p",
+    blob = make_zip({top + "app.py": "new app", top + "logwatch.py": "same", top + "route.py": "r", top + "stash.py": "s", top + "stashscan.py": "s", top + "stashwatch.py": "s", top + "stashwin.py": "s", top + "hover.py": "h", top + "ocr.py": "o", top + "updater.py": "u", top + "i18n.py": "i", top + "paths.py": "p",
                      top + "tests/x.py": "t", top + "config.json": "{}", top + "notes.json": "[]",
                      top + "../evil.py": "x", top + "sub/../../evil2.py": "x"})
     with tempfile.TemporaryDirectory() as d:
@@ -35,7 +35,7 @@ def test_install_keeps_user_files_and_blocks_bad_paths():
                 f.write(data)
         n = updater.install_zip(blob, d, backup_name="1.0.0")
         read = lambda *p: open(os.path.join(d, *p)).read()
-        assert n == 10                                      # app, route, updater, i18n, paths, 4 stash*, tests/x
+        assert n == 12                                      # app, route, updater, i18n, paths, 4 stash*, hover, ocr, tests/x
         assert read("app.py") == "new app" and read("tests", "x.py") == "t"
         assert read("config.json") == "mine" and not os.path.exists(os.path.join(d, "notes.json"))
         assert read("backup", "1.0.0", "app.py") == "old app"

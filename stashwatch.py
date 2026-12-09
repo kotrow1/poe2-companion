@@ -102,8 +102,12 @@ class Watcher:
     """Принимает кадры окна игры (feed), сам решает, когда снять вкладку, и разбирает снимки в фоне.
     Результат по вкладкам — self.tabs: ключ -> dict(items, divine, time, name, hits)."""
 
-    def __init__(self, banner, scanner, digits, catalog, log=print, debug_dir=None):
+    def __init__(self, banner, scanner, digits, catalog, log=print, debug_dir=None, learned=None):
         self.banner, self.scanner, self.digits, self.catalog = banner, scanner, digits, catalog
+        self.learned = learned          # hover.LearnedSlots: ячейки, узнанные по подсказке при наведении
+        self.cur = None                 # текущая вкладка: (ключ, раскладка) — для чтения подсказки
+        self.hover_last = (None, 0.0)   # (ячейка, время) последнего прочтения — не читать одно и то же
+        self.cursor_prev = None
         self.log, self.debug_dir = log, debug_dir
         self.open = False
         self.prev_sig, self.stable, self.last_snap_sig = None, 0, None
@@ -158,7 +162,8 @@ class Watcher:
             if self.done_keys.get(key) == snap:
                 return
             first = key not in self.pending
-            self.pending[key] = (panel.copy(), snap, time.time())
+            self.pending[key] = (panel.copy(), snap, time.time(), lay)
+            self.cur = (key, lay)
         if first:
             self.q.put(key)
         self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
@@ -190,17 +195,85 @@ class Watcher:
                 item = self.pending.pop(key, None)
             if item is None:
                 continue
-            panel, snap, t_snap = item
+            panel, snap, t_snap, lay = item
             self.busy = key
             t0 = time.time()
             try:
                 hits = self.scanner.scan(panel)
+                self._apply_learned(lay, hits)
                 self.digits(panel, hits)
                 self.result(key, snap, panel, hits, time.time() - t0)
             except Exception as e:
                 import traceback
                 self.log(f"STASH scan error tab={key}: {e}\n{traceback.format_exc()}")
             self.busy = ""
+
+    def _apply_learned(self, lay, hits):
+        """Ячейки, уже прочитанные по подсказке, — точно: название из памяти, а не по значку."""
+        if not self.learned:
+            return
+        for h in hits:
+            if not h.occupied:
+                continue
+            name = self.learned.lookup(lay, h.x, h.y)
+            if name and self.catalog.price(name):
+                if name != h.name:
+                    self.log(f"STASH learned slot {h.x},{h.y}: {h.name} -> {name}")
+                h.name, h.category, h.score = name, self.catalog.price(name).category, 1.0
+
+    # ---------- подсказка при наведении ----------
+    def hover(self, frame, cursor, ocr):
+        """Мышь стоит над стопкой текущей вкладки -> читаем подсказку (ocr(картинка) -> [строки]),
+        исправляем стопку и запоминаем ячейку. Ничего не нажимаем — только смотрим на экран."""
+        if not self.open or not self.cur or cursor is None:
+            self.cursor_prev = cursor
+            return
+        still, self.cursor_prev = cursor == self.cursor_prev, cursor
+        if not still:
+            return
+        loc = find_banner(frame, self.banner)
+        if loc is None:
+            return
+        key, lay = self.cur
+        px, py = cursor[0] - (loc[0] + PANEL_OFF[0]), cursor[1] - (loc[1] + PANEL_OFF[1])
+        if not (0 <= px < PANEL_OFF[2] and 0 <= py < PANEL_OFF[3]):
+            return
+        with self.lock:
+            tab = self.tabs.get(key)
+            item = next((i for i in (tab["items"] if tab else [])
+                         if i["x"] - 4 <= px <= i["x"] + 50 and i["y"] - 4 <= py <= i["y"] + 50), None)
+        if not item:
+            return
+        slot = (key, item["x"], item["y"])
+        if self.hover_last[0] == slot and time.time() - self.hover_last[1] < 8:
+            return
+        self.hover_last = (slot, time.time())
+        cx, cy = cursor
+        h, w = frame.shape[:2]
+        region = frame[max(0, cy - 650):min(h, cy + 150), max(0, cx - 250):min(w, cx + 650)]
+        try:
+            lines = ocr(region)
+        except Exception as e:
+            self.log(f"HOVER ocr error: {e}")
+            return
+        import hover as hv
+        name, qty = hv.parse_tooltip(lines, [p.name for p in self.catalog.by_name.values()])
+        self.log(f"HOVER slot {item['x']},{item['y']} tab={key}: read {name!r} qty={qty} (was {item['qty']} x {item['name']})"
+                 + ("" if name else f" | lines: {' / '.join(lines[:8])[:200]}"))
+        if not name:
+            return
+        p = self.catalog.price(name)
+        if self.learned:
+            self.learned.learn(lay, item["x"], item["y"], name)
+        with self.lock:
+            item.update(name=name, category=p.category if p else item.get("category"), score=1.0, doubt=False,
+                        learned=True, priced=bool(p), each=p.divine if p else 0.0)
+            if qty:
+                item.update(qty=qty, qty_read=True)
+            item["divine"] = round(item["each"] * item["qty"], 5)
+            tab["divine"] = sum(i["divine"] for i in tab["items"])
+            tab["content"] = sorted((i["name"], i["qty"]) for i in tab["items"])
+            self.version += 1
 
     def result(self, key, snap, panel, hits, sec):
         occ = [h for h in hits if h.occupied]
@@ -212,6 +285,8 @@ class Watcher:
             div += value
             doubt = bool(p) and (any(value >= v and h.score < sc for v, sc in DOUBT_RULES)
                                  or (h.category in UNSURE_CATS and value >= 2.0))
+            if h.score >= 1.0:
+                doubt = False                                # ячейка узнана по подсказке — точно
             items.append(dict(name=h.name, category=h.category, qty=h.qty, qty_read=h.qty_read, score=h.score,
                               x=h.x, y=h.y, each=p.divine if p else 0.0, divine=round(value, 5), priced=bool(p),
                               doubt=doubt))
