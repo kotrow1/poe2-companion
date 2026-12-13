@@ -58,10 +58,10 @@ class StashWindow:
         self.watcher, self.catalog, self.error, self.loading, self.learned = None, None, "", None, None
         self.running = True
         self.debug_dir = os.path.join(app.app_dir, "stash_debug")
+        self.gen, self.league_list, self.note = 0, None, ""
         self.build()
-        league = self.v_league.get().strip() or "Standard"       # поля окна читаем здесь: из потока нельзя
-        debug = self.debug_dir if self.v_debug.get() else None
-        threading.Thread(target=self.init_engine, args=(league, debug), daemon=True).start()
+        threading.Thread(target=self.fetch_leagues, daemon=True).start()
+        self.start_engine()
         self.win.after(UI_MS, self.refresh)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -72,8 +72,10 @@ class StashWindow:
         top = ttk.Frame(f)
         top.pack(fill="x")
         ttk.Label(top, text=t("Лига")).pack(side="left")
-        self.v_league = tk.StringVar(value=self.cfg.get("league") or "Standard")
-        ttk.Entry(top, textvariable=self.v_league, width=18).pack(side="left", padx=6)
+        self.v_league = tk.StringVar(value=self.cfg.get("league") or "")
+        self.cb_league = ttk.Combobox(top, textvariable=self.v_league, state="readonly", width=28)
+        self.cb_league.pack(side="left", padx=6)
+        self.cb_league.bind("<<ComboboxSelected>>", lambda e: self.change_league())
         self.v_debug = tk.BooleanVar(value=self.cfg.get("stash_debug", True))
         ttk.Checkbutton(top, text=t("Сохранять снимки для отладки"), variable=self.v_debug,
                         command=self.toggle_debug).pack(side="right")
@@ -223,7 +225,37 @@ class StashWindow:
         self.sub.configure(text=sub)
 
     # ---------- запуск: цены, значки, распознаватель ----------
-    def init_engine(self, league, debug):
+    # ---------- лига ----------
+    def fetch_leagues(self):
+        try:
+            self.league_list = stash.leagues()                 # окно заберёт список в refresh (из потока — нельзя)
+        except Exception as e:
+            self.log(f"STASH leagues failed: {e}")
+            self.league_list = []
+
+    def start_engine(self):
+        """(Пере)запуск подсчёта для выбранной лиги. Старый цикл захвата сам остановится по номеру поколения."""
+        league = self.v_league.get().strip()
+        if not league:
+            return                                             # ждём список лиг — выберем первую текущую
+        self.gen += 1
+        self.watcher, self.catalog, self.error, self.note = None, None, "", ""
+        for v, cb in getattr(self, "tab_vars", {}).values():
+            cb.destroy()
+        self.tab_vars = {}
+        self.shown_version = -1
+        self.tree.delete(*self.tree.get_children())
+        self.rows = []
+        debug = self.debug_dir if self.v_debug.get() else None   # поля окна читаем здесь: из потока нельзя
+        threading.Thread(target=self.init_engine, args=(league, debug, self.gen), daemon=True).start()
+
+    def change_league(self):
+        self.cfg["league"] = self.v_league.get()
+        self.app.save()
+        self.log(f"STASH league -> {self.v_league.get()}")
+        self.start_engine()
+
+    def init_engine(self, league, debug, gen):
         try:
             import cv2
             import stashscan
@@ -236,6 +268,12 @@ class StashWindow:
             with open(os.path.join(RES_DIR, "data", "digits.json"), encoding="utf-8") as f:
                 digits = stashscan.DigitReader(json.load(f))
             banner = cv2.imread(os.path.join(RES_DIR, "data", "stash_banner.png"))
+            if gen != self.gen:
+                return                                          # пока грузили, выбрали другую лигу
+            priced = sum(1 for p in cat.by_name.values() if p.divine > 0)
+            if priced < 20:
+                self.note = t("Для лиги «{league}» на poe.ninja почти нет цен ({n}) — выбери другую лигу",
+                              league=league, n=priced)
             self.catalog = cat
             import hover
             self.learned = hover.LearnedSlots(os.path.join(self.app.app_dir, "learned_slots.json"))
@@ -248,9 +286,9 @@ class StashWindow:
             self.error = str(e)
             self.log(f"STASH engine failed: {e}\n{traceback.format_exc()}")
             return
-        self.grab_loop()
+        self.grab_loop(gen)
 
-    def grab_loop(self):
+    def grab_loop(self, gen):
         """Кадры окна игры -> наблюдатель (только чтение экрана)."""
         try:
             import mss
@@ -265,7 +303,7 @@ class StashWindow:
         except Exception as e:                       # без Windows OCR — без чтения подсказки, остальное работает
             read_text = None
             self.log(f"HOVER disabled: {e}")
-        while self.running:
+        while self.running and gen == self.gen:
             t0 = time.time()
             rect = game_rect()
             if rect:
@@ -288,6 +326,11 @@ class StashWindow:
     def refresh(self):
         if not self.win.winfo_exists():
             return
+        if self.league_list is not None and tuple(self.cb_league.cget("values") or ()) != tuple(self.league_list):
+            self.cb_league.configure(values=self.league_list)
+            if self.league_list and self.v_league.get() not in self.league_list:
+                self.v_league.set(self.league_list[0])         # первая — текущая лига (у poe.ninja она первой)
+                self.change_league()
         w = self.watcher
         if self.error:
             self.status.configure(text=t("Ошибка: {e}", e=self.error))
@@ -307,6 +350,8 @@ class StashWindow:
             if queued:
                 st += " · " + t("разбираю вкладок: {n}", n=queued)
             st += " · " + t("1 div = {ex} ex", ex=fmt(rate, 0))
+            if self.note:
+                st = self.note + " · " + st
             if getattr(self, "learned", None):
                 st += " · " + t("запомнено ячеек: {n}", n=self.learned.count())
             self.status.configure(text=st)

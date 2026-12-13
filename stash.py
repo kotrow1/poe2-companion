@@ -80,14 +80,22 @@ class Catalog:
         for i, cat in enumerate(CATEGORIES, 1):
             self.progress = f"prices {i}/{len(CATEGORIES)}"
             d = json.loads(_get(f"{NINJA}/economy/exchange/current/overview?league={q}&type={cat}"))
-            rate = rate or d.get("core", {}).get("rates", {}).get("exalted", 0.0)
-            prices = {l["id"]: l.get("primaryValue") or 0.0 for l in d.get("lines", [])}
+            # цены poe.ninja — в «основной» валюте лиги (обычно Divine, но бывает Chaos): переводим в Divine
+            core = d.get("core", {})
+            primary, rates = core.get("primary", "divine"), core.get("rates", {}) or {}
+            pv = {l["id"]: l.get("primaryValue") or 0.0 for l in d.get("lines", [])}
+            div_in_primary = 1.0 if primary == "divine" else (pv.get("divine") or
+                                                              (1.0 / rates["divine"] if rates.get("divine") else 0.0))
+            if not rate and div_in_primary and rates.get("exalted"):
+                rate = rates["exalted"] * div_in_primary          # Exalted за 1 Divine
             for it in d.get("items", []):
-                icon = os.path.join(self.dir, "icons", f"{cat}__{it['id']}.png")
-                if it.get("image") and not os.path.isfile(icon):
-                    need.append((CDN + it["image"], icon))
-                out.append(dict(name=it["name"], category=cat, divine=prices.get(it["id"], 0.0), id=it["id"],
-                                icon=icon))
+                img = it.get("image") or ""
+                url = img if img.startswith("http") else (CDN + img if img else "")
+                icon = os.path.join(self.dir, "icons", f"{cat}__{it['id']}.png")   # формат внутри любой (png/webp)
+                if url and not os.path.isfile(icon):
+                    need.append((url, icon))
+                value = pv.get(it["id"], 0.0) / div_in_primary if div_in_primary else 0.0
+                out.append(dict(name=it["name"], category=cat, divine=value, id=it["id"], icon=icon))
         os.makedirs(os.path.join(self.dir, "icons"), exist_ok=True)
         done, failed = [0], [0]
 
@@ -116,7 +124,8 @@ class Catalog:
                       ensure_ascii=False)
         os.replace(tmp, pf)
         self.progress = ""
-        self.log(f"PRICES {self.league}: {len(out)} items, 1 div = {rate} ex")
+        priced = sum(1 for o in out if o["divine"] > 0)
+        self.log(f"PRICES {self.league}: {len(out)} items ({priced} with price), 1 div = {rate} ex")
 
     def price(self, name):
         return self.by_name.get(norm(name))

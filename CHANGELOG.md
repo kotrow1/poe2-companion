@@ -2,6 +2,14 @@
 
 Раздел `## X.Y.Z` становится текстом выпуска на GitHub (его берёт `.github/workflows/release.yml`).
 
+## 0.4.2
+
+- Стэш после выхода 1.0: лига выбирается из списка poe.ninja (Conquerors of Wraeclast, Early Access, Standard, …),
+  по умолчанию — текущая; смена лиги сразу пересчитывает. Если для лиги у poe.ninja нет цен (так сейчас со
+  Standard) — об этом написано в окне.
+- poe.ninja сменил формат: значки теперь с assets.poe.ninja (webp), цены бывают не в Divine — переводятся в Divine.
+- Stash after 1.0: league dropdown from poe.ninja; new poe.ninja icon/price format supported.
+
 ## 0.4.1
 
 - Стэш: пока мышь над ячейками стэша, вкладка не переснимается (подсказка закрывает ячейки и закладки — из-за

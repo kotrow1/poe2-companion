@@ -65,6 +65,7 @@ EN = {
     "Недокач на {n} ур. — монстры опаснее, опыт режется; подкачайся": "Underlevelled by {n} — monsters are deadlier and XP is reduced; level up",
     "Ты ниже области на {n} ур. — будь осторожнее": "You are {n} levels below the area — be careful",
     "Стэш": "Stash",
+    "Для лиги «{league}» на poe.ninja почти нет цен ({n}) — выбери другую лигу": "poe.ninja has almost no prices for “{league}” ({n}) — pick another league",
     "Открой стэш и переключай вкладки — каждая посчитается сама. Наведи мышь на стопку — программа прочитает подсказку, исправит стопку и запомнит ячейку (✓).": "Open your stash and switch tabs — each tab is counted automatically. Hover a stack — the program reads the tooltip, fixes the stack and remembers the slot (✓).",
     "запомнено ячеек: {n}": "slots learned: {n}",
     "Вкладки": "Tabs",
