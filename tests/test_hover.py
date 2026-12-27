@@ -88,6 +88,45 @@ def test_learned_essence_sets_row():
                                           "Essence of Flames", "Essence of Sorcery"]
 
 
+def test_hover_unrecognized_stack():
+    """Стопку не узнали по значку — подсказка всё равно читается, стопка добавляется, ячейка запоминается,
+    и при следующем разборе стопка берётся из памяти."""
+    import threading
+    import stashscan
+    price = lambda n: types.SimpleNamespace(name=n, category="Essences", divine=3.0) if n in NAMES else None
+    cat = types.SimpleNamespace(price=price, by_name={n: price(n) for n in NAMES}, ex_per_div=100)
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.log, w.catalog, w.version = threading.Lock(), (lambda *a: None), cat, 0
+    w.scanner = stashscan.Scanner([])
+    lay = np.random.RandomState(5).rand(64, 64).astype(np.float32)
+    lay -= lay.mean(); lay /= np.linalg.norm(lay)
+    with tempfile.TemporaryDirectory() as d:
+        w.learned = hover.LearnedSlots(os.path.join(d, "l.json"))
+        w.open, w.cur, w.hover_last, w.cursor_prev = True, ("k", lay), (None, 0.0), None
+        w.key_slots = {"k": [(27, 13, "Essence of Abrasion", 0.5), (78, 70, "Essence of Abrasion", 0.5)]}
+        w.tabs = {"k": dict(items=[], divine=0.0)}
+        w.banner = None
+        stashwatch.find_banner = lambda frame, banner: (230, 42)
+        frame = np.zeros((1000, 1900, 3), np.uint8)
+        cur = (230 - 215 + 78 + 30, 42 + 78 + 13 + 15)               # над ячейкой (78, 13): столбец 78, строка 13
+        ocr = lambda img: ["Greater Essence of Sorcery", "Stack Size: 4/10"]
+        w.hover(frame, cur, ocr)
+        w.hover(frame, cur, ocr)
+        it = w.tabs["k"]["items"][0]
+        assert (it["x"], it["y"], it["name"], it["qty"]) == (78, 13, "Greater Essence of Sorcery", 4)
+        assert abs(w.tabs["k"]["divine"] - 12.0) < 1e-9
+        assert w.learned.slots(lay) == [(78, 13, "Greater Essence of Sorcery")]
+        panel = np.zeros((300, 300, 3), np.uint8)
+        panel[13:59, 78:124] = (90, 30, 20)                            # стопка лежит: синий фон
+        hits = [stashscan.Hit("Essence of Abrasion", "Essences", 27, 13, 46, 0.7, False)]
+        w._apply_learned(lay, hits, panel)
+        assert [(h.name, h.x, h.y, h.occupied) for h in hits][-1] == ("Greater Essence of Sorcery", 78, 13, True)
+        panel[:] = 0                                                   # стопку потратили — не добавляем
+        hits = []
+        w._apply_learned(lay, hits, panel)
+        assert hits == []
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

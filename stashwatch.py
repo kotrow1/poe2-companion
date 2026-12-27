@@ -183,11 +183,11 @@ class Watcher:
         snap = stashscan.snapshot_key(panel)
         with self.lock:
             self.view_key, self.view_ok = key, True
+            self.cur = (key, lay)            # и когда вкладка не менялась: подсказку читаем для неё, а не для прошлой
             if self.done_keys.get(key) == snap:
                 return
             first = key not in self.pending
             self.pending[key] = (panel.copy(), snap, time.time(), lay)
-            self.cur = (key, lay)
         if first:
             self.q.put(key)
         self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
@@ -270,7 +270,7 @@ class Watcher:
                     hits = self.scanner.scan(panel)
                     self._remember(key, lay, hits)
                 self.panels[key] = signature(panel)
-                self._apply_learned(lay, hits)
+                self._apply_learned(lay, hits, panel)
                 self.digits(panel, hits)
                 self.result(key, snap, panel, hits, time.time() - t0, mode)
             except Exception as e:
@@ -302,7 +302,7 @@ class Watcher:
             with self.lock:
                 fast = self.tabs.get(key)
                 current = self.done_keys.get(key) == snap and key not in self.pending
-            self._apply_learned(lay, hits)
+            self._apply_learned(lay, hits, panel)
             self.digits(panel, hits)
             got = sorted((h.name, h.qty) for h in hits if h.occupied)
             had = sorted((i["name"], i["qty"]) for i in (fast["items"] if fast else []) if not i.get("carried"))
@@ -333,11 +333,33 @@ class Watcher:
             return True
         return False
 
-    def _apply_learned(self, lay, hits):
+    def _grid_slot(self, key, px, py):
+        s = self.scanner.size
+        xs = sorted({x for x, *_ in self.key_slots.get(key, [])})
+        ys = sorted({y for _x, y, *_ in self.key_slots.get(key, [])})
+        gx = min(xs, key=lambda x: abs(x + s / 2 - px), default=None)
+        gy = min(ys, key=lambda y: abs(y + s / 2 - py), default=None)
+        x = gx if gx is not None and abs(gx + s / 2 - px) < s * 0.6 else int(px - s / 2)
+        y = gy if gy is not None and abs(gy + s / 2 - py) < s * 0.6 else int(py - s / 2)
+        return int(x), int(y)
+
+    def _apply_learned(self, lay, hits, panel=None):
         """Ячейки, уже прочитанные по подсказке, — точно: название из памяти, а не по значку.
         На вкладке эссенций строка — один тип, столбец — тир: прочитанная стопка задаёт тип всей своей строки."""
         if not self.learned:
             return
+        if panel is not None:
+            # прочитанная ячейка, которую значок не узнал вовсе: стопка там лежит (синий фон) — добавляем её
+            near = self.learned.NEAR
+            for x, y, name in self.learned.slots(lay):
+                if any(abs(h.x - x) <= near and abs(h.y - y) <= near for h in hits if h.occupied):
+                    continue
+                p = self.catalog.price(name)
+                if not p or not self.scanner._occupied(panel, x, y):
+                    continue
+                hits[:] = [h for h in hits if not (abs(h.x - x) <= near and abs(h.y - y) <= near)]
+                hits.append(stashscan.Hit(name, p.category, x, y, self.scanner.size, 1.0, True))
+                self.log(f"STASH learned slot {x},{y}: not recognized by icon -> {name}")
         known = []
         for h in hits:
             if not h.occupied:
@@ -390,9 +412,15 @@ class Watcher:
             tab = self.tabs.get(key)
             item = next((i for i in (tab["items"] if tab else [])
                          if i["x"] - 4 <= px <= i["x"] + 50 and i["y"] - 4 <= py <= i["y"] + 50), None)
-        if not item:
+        if tab is None:
             return
-        slot = (key, item["x"], item["y"])
+        if item:
+            sx, sy = item["x"], item["y"]
+        else:
+            # стопку не узнали по значку (её нет в таблице) — всё равно читаем подсказку; ячейку берём по сетке
+            # вкладки (столбцы и строки других ячеек), иначе — квадрат вокруг курсора
+            sx, sy = self._grid_slot(key, px, py)
+        slot = (key, sx, sy)
         if self.hover_last[0] == slot and time.time() - self.hover_last[1] < 8:
             return
         self.hover_last = (slot, time.time())
@@ -406,14 +434,19 @@ class Watcher:
             return
         import hover as hv
         name, qty = hv.parse_tooltip(lines, [p.name for p in self.catalog.by_name.values()])
-        self.log(f"HOVER slot {item['x']},{item['y']} tab={key}: read {name!r} qty={qty} (was {item['qty']} x {item['name']})"
+        was = f"{item['qty']} x {item['name']}" if item else "not recognized"
+        self.log(f"HOVER slot {sx},{sy} tab={key}: read {name!r} qty={qty} (was {was})"
                  + ("" if name else f" | lines: {' / '.join(lines[:8])[:200]}"))
         if not name:
             return
         p = self.catalog.price(name)
         if self.learned:
-            self.learned.learn(lay, item["x"], item["y"], name)
+            self.learned.learn(lay, sx, sy, name)
         with self.lock:
+            if item is None:
+                item = dict(name=name, category=p.category if p else "", qty=1, qty_read=False, score=1.0, margin=1.0,
+                            x=sx, y=sy, each=0.0, divine=0.0, priced=bool(p), doubt=False)
+                tab["items"].append(item)
             item.update(name=name, category=p.category if p else item.get("category"), score=1.0, doubt=False,
                         learned=True, priced=bool(p), each=p.divine if p else 0.0)
             if qty:

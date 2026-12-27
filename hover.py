@@ -91,6 +91,10 @@ class LearnedSlots:
                 return name
         return None
 
+    def slots(self, lay):
+        e = self._find(small_sig(lay))
+        return [(*map(int, k.split(",")), n) for k, n in e["slots"].items()] if e else []
+
     def learn(self, lay, x, y, name):
         e = self._find(small_sig(lay), create=True)
         for key in list(e["slots"]):
