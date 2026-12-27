@@ -118,6 +118,36 @@ def test_watcher_overlay_state():
     w.view_ok = False                                              # вкладку переключают — подписи прячем
     assert w.overlay() is None
 
+
+def test_tab_switch_under_mouse_hides_labels():
+    """Мышь над ячейками, вкладку переключили (стрелками / колесом): раньше подписи прошлой вкладки оставались
+    на чужих ячейках. Та же закладка (картинка сменилась из-за подсказки) — подписи остаются."""
+    import threading
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.log, w.banner = threading.Lock(), (lambda *a: None), None
+    w.open, w.prev_sig, w.stable, w.loc = True, None, 0, None
+    rs = np.random.RandomState(1)
+    tab_a = rs.randint(0, 255, (26, 120, 3)).astype(np.uint8)
+    tab_b = rs.randint(0, 255, (26, 120, 3)).astype(np.uint8)
+    panel_a = np.full((580, 590, 3), 60, np.uint8)
+    w.last_snap_sig, w.view_key, w.view_tab, w.view_ok = stashwatch.signature(panel_a), "k", tab_a, True
+    shown = {"tab": tab_a}
+    orig = (stashwatch.find_banner, stashwatch.tab_key)
+    stashwatch.find_banner = lambda frame, banner: (230, 42)
+    stashwatch.tab_key = lambda tabbar: ("x", shown["tab"])
+    try:
+        frame = np.full((1009, 1920, 3), 60, np.uint8)
+        ox, oy = 230 + stashwatch.PANEL_OFF[0], 42 + stashwatch.PANEL_OFF[1]
+        frame[oy + 100:oy + 300, ox + 100:ox + 400] = 200           # подсказка игры поверх ячеек
+        cur = (ox + 150, oy + 150)
+        w.feed(frame, cur)
+        assert w.view_ok                                            # та же закладка — подписи на месте
+        shown["tab"] = tab_b
+        w.feed(frame, cur)
+        assert not w.view_ok                                        # другая закладка — прячем
+    finally:
+        stashwatch.find_banner, stashwatch.tab_key = orig
+
 def test_imread_imwrite_non_ascii_path():
     """Папка пользователя с кириллицей: cv2.imread/imwrite на Windows её не открывают — свои imread/imwrite."""
     import tempfile

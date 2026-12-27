@@ -77,7 +77,7 @@ def test_hover_reads_full_resolution():
         w.learned = hover.LearnedSlots(os.path.join(d, "l.json"))
         w.open, w.cur, w.hover_last, w.cursor_prev = True, ("k", lay), (None, 0.0), None
         w.tabs = {"k": dict(items=[dict(name="Essence of Abrasion", category="Essences", qty=1, x=78, y=296,
-                                        divine=1.0, each=1.0, priced=True)], divine=1.0)}
+                                        divine=1.0, each=1.0, priced=True, doubt=True)], divine=1.0)}
         w.banner = None
         stashwatch.find_banner = lambda frame, banner: (230, 42)
         k = 1440 / 1009
@@ -90,6 +90,38 @@ def test_hover_reads_full_resolution():
         w.hover(frame, cur, ocr, full, k)
         assert seen and seen[0][0] > 800, seen          # область подсказки взята с крупного кадра
         assert w.tabs["k"]["items"][0]["qty"] == 3
+
+
+def test_hover_ignores_empty_slot_and_stale_tooltip():
+    """Подсказка без «Stack Size» (пустая ячейка валютной вкладки) и подсказка о другом предмете над уверенно
+    узнанной стопкой (хвост прошлой подсказки) — ничего не меняют."""
+    import threading
+    price = lambda n: types.SimpleNamespace(name=n, category="Currency", divine=1.0)
+    cat = types.SimpleNamespace(price=price, by_name={n: price(n) for n in ("Divine Orb", "Armourer's Scrap")},
+                                ex_per_div=100)
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.log, w.catalog, w.version = threading.Lock(), (lambda *a: None), cat, 0
+    import stashscan
+    w.scanner, w.key_slots = stashscan.Scanner([]), {}
+    lay = np.random.RandomState(6).rand(64, 64).astype(np.float32)
+    lay -= lay.mean(); lay /= np.linalg.norm(lay)
+    with tempfile.TemporaryDirectory() as d:
+        w.learned = hover.LearnedSlots(os.path.join(d, "l.json"))
+        w.open, w.cur, w.cursor_prev = True, ("k", lay), None
+        w.tabs = {"k": dict(items=[dict(name="Armourer's Scrap", category="Currency", qty=10, x=463, y=167,
+                                        divine=0.1, each=0.01, priced=True, doubt=False, margin=0.24)], divine=0.1)}
+        w.banner = None
+        stashwatch.find_banner = lambda frame, banner: (230, 42)
+        frame = np.zeros((1009, 1920, 3), np.uint8)
+        ox, oy = 230 - 215, 42 + 78
+        for cur, lines in (((ox + 463 + 20, oy + 167 + 20), ["Divine Orb", "Stack Size: 23/40"]),   # чужая подсказка
+                           ((ox + 412 + 20, oy + 394 + 20), ["Divine Orb"])):                       # пустая ячейка
+            w.hover_last = (None, 0.0)
+            w.hover(frame, cur, lambda img, l=lines: l)
+            w.hover(frame, cur, lambda img, l=lines: l)
+        items = w.tabs["k"]["items"]
+        assert len(items) == 1 and items[0]["name"] == "Armourer's Scrap" and items[0]["qty"] == 10
+        assert w.learned.lookup(lay, 463, 167) is None and w.learned.lookup(lay, 412, 394) is None
 
 def test_learned_essence_sets_row():
     import stashscan

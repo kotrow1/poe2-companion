@@ -117,6 +117,7 @@ class Watcher:
         # для подписей на ячейках: что сейчас видно и совпадает ли с разобранным
         self.loc = None                 # где надпись «STASH» в кадре
         self.view_key, self.view_ok, self.cursor = None, False, None
+        self.view_tab = None            # картинка подсвеченной закладки у последнего снимка
         self.cur = None                 # текущая вкладка: (ключ, раскладка) — для чтения подсказки
         self.hover_last = (None, 0.0)   # (ячейка, время) последнего прочтения — не читать одно и то же
         self.cursor_prev = None
@@ -160,7 +161,12 @@ class Watcher:
         over = self._over_cells(cursor, loc)
         # подписи верны, пока панель та же, что снята последней (мышь над ячейками — там подсказка игры,
         # она меняет картинку, но не вкладку); иначе вкладку переключили или стопки поменялись — прячем
-        self.view_ok = over or changed_pixels(sig, self.last_snap_sig) <= NEW_PIX
+        self.view_ok = changed_pixels(sig, self.last_snap_sig) <= NEW_PIX
+        if over and not self.view_ok:
+            # под мышью подсказка игры меняет картинку — но вкладку могли и переключить (стрелками, колесом):
+            # подписи оставляем, только если подсвечена та же закладка (её не видно — подсказка закрыла — тоже)
+            _, tab_now = tab_key(crop(frame, loc, TABBAR_OFF))
+            self.view_ok = tab_now is None or self._same_tab(tab_now, self.view_tab)
         if changed_pixels(sig, self.prev_sig) < STILL_PIX:
             self.stable += 1
         else:
@@ -184,7 +190,7 @@ class Watcher:
         key = self._known_tab(key, tab, lay)
         snap = stashscan.snapshot_key(panel)
         with self.lock:
-            self.view_key, self.view_ok = key, True
+            self.view_key, self.view_ok, self.view_tab = key, True, tab
             self.cur = (key, lay)            # и когда вкладка не менялась: подсказку читаем для неё, а не для прошлой
             if self.done_keys.get(key) == snap:
                 return
@@ -224,6 +230,15 @@ class Watcher:
         return dict(loc=self.loc, items=items, busy=busy, hover=hov,
                     divine=sum(i["divine"] for i in items if not i.get("doubt")),
                     doubt=sum(i["divine"] for i in items if i.get("doubt")))
+
+    @staticmethod
+    def _tab_small(tab):
+        return cv2.resize(cv2.cvtColor(tab, cv2.COLOR_BGR2GRAY), (96, 12), interpolation=cv2.INTER_AREA).astype(np.float32)
+
+    def _same_tab(self, a, b):
+        if a is None or b is None or abs(a.shape[1] - b.shape[1]) > 10:
+            return False
+        return float(np.abs(self._tab_small(a) - self._tab_small(b)).mean()) < 14
 
     def _known_tab(self, key, tab, lay):
         """Та же вкладка: похожая закладка (сдвиг на пиксель, подсветка не мешают) И та же раскладка панели.
@@ -377,6 +392,8 @@ class Watcher:
                 continue
             name = self.learned.lookup(lay, h.x, h.y)
             if name and self.catalog.price(name):
+                if name != h.name and h.margin >= DOUBT_MARGIN and h.category not in UNSURE_CATS:
+                    continue     # значок узнан уверенно — запомненное (могло записаться с чужой подсказки) не перебивает
                 if name != h.name:
                     self.log(f"STASH learned slot {h.x},{h.y}: {h.name} -> {name}")
                 h.name, h.category, h.score = name, self.catalog.price(name).category, 1.0
@@ -452,6 +469,16 @@ class Watcher:
         self.log(f"HOVER slot {sx},{sy} tab={key}: read {name!r} qty={qty} (was {was})"
                  + ("" if name else f" | lines: {' / '.join(lines[:8])[:200]}"))
         if not name:
+            return
+        if not qty:
+            # без «Stack Size» — это не стопка: в валютной вкладке игра показывает подсказку и над пустой ячейкой
+            # (какой предмет туда кладётся), а под мышью мог остаться хвост прошлой подсказки — не учим, не меняем
+            self.log(f"HOVER slot {sx},{sy}: no stack size — ignored (empty slot or stale tooltip)")
+            return
+        if item and name != item["name"] and not item.get("doubt") and item.get("margin", 1.0) >= DOUBT_MARGIN \
+                and not item.get("learned"):
+            # значок узнан уверенно, а подсказка о другом — скорее всего, под мышью ещё подсказка соседней ячейки
+            self.log(f"HOVER slot {sx},{sy}: tooltip says {name!r}, icon is {item['name']!r} — ignored")
             return
         p = self.catalog.price(name)
         if self.learned:
