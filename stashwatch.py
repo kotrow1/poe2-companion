@@ -480,6 +480,32 @@ class Watcher:
         if self.debug_dir:
             self._save_debug(key, snap, panel, items, hits)
 
+    def _prices_image(self, panel, items):
+        """Как подписи поверх игры (сами они в скриншоты не попадают): цена под стопкой, итог снизу.
+        Белая — посчитана, оранжевая с «?» — «проверить» (не в итоге), красная рамка — нет цены."""
+        import overlay
+        rate = self.catalog.ex_per_div
+        h, w = panel.shape[:2]
+        img = cv2.copyMakeBorder(panel, 0, 28, 0, 0, cv2.BORDER_CONSTANT, value=(20, 24, 28))
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        for it in items:
+            x, y, s = it["x"], it["y"], 46
+            if not it["priced"]:
+                cv2.rectangle(img, (x, y), (x + s, y + s), (40, 40, 230), 1)
+                continue
+            text = overlay.short(it["divine"], rate) + ("?" if it.get("doubt") else "")
+            if not text:
+                continue
+            color = (38, 167, 255) if it.get("doubt") else (245, 245, 245)
+            cv2.rectangle(img, (x, y + s - 12), (x + s, y + s), (28, 24, 20), -1)
+            (tw, _), _ = cv2.getTextSize(text, font, 0.32, 1)
+            cv2.putText(img, text, (x + max(0, (s - tw) // 2), y + s - 3), font, 0.32, color, 1, cv2.LINE_AA)
+        sure = sum(i["divine"] for i in items if not i.get("doubt"))
+        doubt = sum(i["divine"] for i in items if i.get("doubt"))
+        total = f"tab: {sure:.2f} div = {sure * rate:.0f} ex" + (f"   to check: {doubt:.2f} div" if doubt else "")
+        cv2.putText(img, total, (8, h + 19), font, 0.5, (79, 213, 255), 1, cv2.LINE_AA)
+        return img
+
     def _save_debug(self, key, snap, panel, items, hits):
         try:
             os.makedirs(self.debug_dir, exist_ok=True)
@@ -490,12 +516,13 @@ class Watcher:
                 cv2.rectangle(vis, (h.x, h.y), (h.x + h.size, h.y + h.size), color, 1)
             cv2.imwrite(base + ".png", panel)
             cv2.imwrite(base + "_marked.png", vis)
+            cv2.imwrite(base + "_prices.png", self._prices_image(panel, items))
             with open(base + ".json", "w", encoding="utf-8") as f:
                 json.dump({"tab": key, "snap": snap, "items": items,
                            "all": [dict(name=h.name, x=h.x, y=h.y, score=h.score, occupied=h.occupied) for h in hits]},
                           f, ensure_ascii=False, indent=1)
             files = sorted(os.listdir(self.debug_dir))
-            for old in files[:-150]:                       # не больше ~50 снимков (по 3 файла)
+            for old in files[:-200]:                       # не больше ~50 снимков (по 4 файла)
                 os.remove(os.path.join(self.debug_dir, old))
         except OSError as e:
             self.log(f"STASH debug save failed: {e}")
