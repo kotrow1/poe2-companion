@@ -302,6 +302,12 @@ class ActHelper:
             if self.tail:
                 lbl.configure(text=self.tail.path[-48:])
         ttk.Button(lg, text=t("Выбрать…"), command=pick).pack(side="left")
+
+        def show():
+            from paths import show_in_folder
+            if self.tail and self.cfg.get("log_path"):
+                show_in_folder(self.cfg["log_path"])
+        ttk.Button(lg, text=t("Показать в папке"), command=show).pack(side="left", padx=(4, 0))
         rw = ttk.Frame(f)
         rw.grid(row=row + 4, column=0, columnspan=3, sticky="w", pady=4)
         ttk.Label(rw, text=t("Прозрачность")).pack(side="left")

@@ -30,7 +30,7 @@
 `learned_slots.json`, `slot_maps.json` `notes.json`, `splits.json` (помощник по актам).
 
 ## Журнал программы
-`companion.log` рядом с программой (кнопка «Журнал»), до 1 МБ + `.1`: `START`, `STASH …`, `HOVER …`, `PRICES …`,
+`companion.log` рядом с программой (кнопка «Журнал» — с 0.8.3 открывает папку с выделенным файлом, `paths.show_in_folder`), до 1 МБ + `.1`: `START`, `STASH …`, `HOVER …`, `PRICES …`,
 `OVERLAY …`, `UPDATE …`.
 
 ## Настройки (0.6.0)

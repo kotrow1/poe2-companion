@@ -78,6 +78,7 @@ EN = {
     "Язык": "Language",
     "Сбросить таймер": "Reset timer",
     "Журнал": "Log",
+    "Показать в папке": "Show in folder",
     "Журнал пока пуст": "The log is empty so far",
     "Сохранить": "Save",
     "Версия {v} · Created by kotrow": "Version {v} · Created by kotrow",

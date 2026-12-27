@@ -22,7 +22,7 @@ except ImportError:
 import i18n
 import updater
 from i18n import t
-from paths import APP_DIR, FROZEN
+from paths import APP_DIR, FROZEN, show_in_folder
 
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)          # данные, вшитые в exe (цифры, надпись «STASH»)
 CONFIG_PATH = os.path.join(APP_DIR, "config.json")
@@ -258,10 +258,7 @@ class App:
         if not os.path.isfile(p):
             messagebox.showinfo("PoE2 Companion", t("Журнал пока пуст"))
             return
-        try:
-            os.startfile(p)                     # Windows: откроется в Блокноте
-        except AttributeError:
-            webbrowser.open("file://" + p)
+        show_in_folder(p)
 
     def show_update(self):
         self.upd_btn.configure(text=t("Установить версию {v}", v=self.upd["version"]))
