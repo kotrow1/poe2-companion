@@ -107,15 +107,17 @@ def test_watcher_overlay_state():
     w = stashwatch.Watcher.__new__(stashwatch.Watcher)
     w.lock, w.pending, w.busy = threading.Lock(), {}, ""
     w.open, w.loc, w.view_key, w.view_ok, w.cursor = True, (230, 42), "k", True, None
-    w.snap_loc = w.loc
+    w.snap_loc, w.covered = w.loc, set()
     w.tabs = {"k": dict(items=[dict(name="Divine Orb", x=336, y=86, divine=295.0, doubt=False),
                                dict(name="Rune", x=30, y=30, divine=5.0, doubt=True),
                                dict(name="Old", x=90, y=30, divine=1.0, carried=True)])}
     st = w.overlay()
     assert st["divine"] == 295.0 and st["doubt"] == 5.0 and len(st["items"]) == 2 and not st["hover"]
     ox, oy = 230 + stashwatch.PANEL_OFF[0], 42 + stashwatch.PANEL_OFF[1]
-    w.cursor = (ox + 336 + 20, oy + 86 + 20)                       # мышь над стопкой — игра показывает подсказку
-    assert w.overlay()["hover"]
+    w.covered = {(336, 86)}                                        # ячейку закрыла подсказка игры
+    items = {i["name"]: i for i in w.overlay()["items"]}
+    assert items["Divine Orb"]["covered"] and not items["Rune"]["covered"]
+    assert w.overlay()["divine"] == 295.0                          # итог считает и закрытые
     w.view_ok = False                                              # вкладку переключают — подписи прячем
     assert w.overlay() is None
 
@@ -132,7 +134,7 @@ def test_tab_switch_under_mouse_hides_labels():
     tab_b = rs.randint(0, 255, (26, 120, 3)).astype(np.uint8)
     panel_a = np.full((580, 590, 3), 60, np.uint8)
     w.last_snap_sig, w.view_key, w.view_tab, w.view_ok = stashwatch.signature(panel_a), "k", tab_a, True
-    w.snap_loc = (230, 42)
+    w.snap_loc, w.tabs = (230, 42), {}
     shown = {"tab": tab_a}
     orig = (stashwatch.find_banner, stashwatch.tab_key)
     stashwatch.find_banner = lambda frame, banner: (230, 42)

@@ -27,6 +27,10 @@ UNSURE_CATS = {"Essences"}            # тип эссенции — по стр�
 STABLE_FRAMES = 2                     # столько одинаковых кадров подряд — вкладка устоялась
 PIX_DIFF = 40                         # пиксель «изменился», если яркость отличается больше
 STILL_PIX = 60                        # меньше стольких изменившихся пикселей между кадрами — картинка стоит
+COVER_CELL = 0.10                     # доля изменившихся пикселей ячейки — её закрыла подсказка игры
+COVER_ALL = 0.7                       # столько ячеек с подписями изменилось — сменилась вкладка, прячем все
+CELL = 46                             # размер ячейки (эталон 1009)
+LABEL_STRIP = 18                      # высота подписи цены внизу ячейки (с запасом)
 NEW_PIX = 25                          # больше стольких отличий от прошлого снимка — снимаем заново
                                       # (даже смена одной цифры 398 -> 397 — это десятки пикселей)
 
@@ -169,18 +173,25 @@ class Watcher:
             return                                       # экран притемнён (меню / окно поверх игры)
         sig = signature(panel)
         over = self._over_cells(cursor, loc)
-        moving = changed_pixels(sig, self.prev_sig) >= STILL_PIX
         # подписи верны, пока панель та же, что снята последней, и на том же месте (мышь над ячейками — там
         # подсказка игры, она меняет картинку, но не вкладку); иначе вкладку переключили или стопки поменялись — прячем
         snap_loc = getattr(self, "snap_loc", None)
         here = snap_loc is not None and not _far(loc, snap_loc)
         self.view_ok = here and changed_pixels(sig, self.last_snap_sig) <= NEW_PIX
+        covered = set()
         if over and here and not self.view_ok:
-            # под мышью подсказка игры меняет картинку — но вкладку могли и переключить (стрелками, колесом):
-            # подписи оставляем, только если подсвечена та же закладка; её не видно (подсказка закрыла) — только
-            # пока картинка стоит: быстрая прокрутка вкладок колесом меняет каждый кадр (0.9.1, ценники разлетались)
+            # под мышью подсказка игры меняет картинку — но вкладку могли и переключить (стрелками, колесом).
+            # Прячем только подписи ячеек, чья картинка не как на снимке (их закрыла подсказка) — остальные стоят
+            # на месте, без моргания (0.9.1). Подсвечена другая закладка или изменилось > COVER_ALL ячеек
+            # (быстрая прокрутка колесом, закладку не видно) — прячем все.
             _, tab_now = tab_key(crop(frame, loc, TABBAR_OFF))
-            self.view_ok = (not moving) if tab_now is None else self._same_tab(tab_now, self.view_tab)
+            with self.lock:
+                covered, n = self._covered(sig)
+            if tab_now is not None:
+                self.view_ok = self._same_tab(tab_now, self.view_tab)
+            else:
+                self.view_ok = not n or len(covered) < COVER_ALL * n
+        self.covered = covered if self.view_ok else set()
         if changed_pixels(sig, self.prev_sig) < STILL_PIX:
             self.stable += 1
         else:
@@ -220,6 +231,24 @@ class Watcher:
             self.q.put(key)
         self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
 
+    def _covered(self, sig):
+        """Ячейки с подписями, где картинка не как на снимке (закрыла подсказка игры). -> ({(x, y)}, всего подписей)."""
+        tab = self.tabs.get(self.view_key) if self.view_key else None
+        snap = self.last_snap_sig
+        if not tab or snap is None or snap.shape != sig.shape:
+            return set(), 0
+        out, n = set(), 0
+        for it in tab["items"]:
+            if it.get("carried"):
+                continue
+            n += 1
+            x, y = int(it["x"]), int(it["y"])
+            y0 = y + CELL - LABEL_STRIP                         # полоса внизу ячейки — там стоит подпись
+            a, b = sig[y0:y + CELL, x:x + CELL], snap[y0:y + CELL, x:x + CELL]
+            if a.size and np.count_nonzero(cv2.absdiff(a, b) > PIX_DIFF) > COVER_CELL * a.size:
+                out.add((x, y))
+        return out, n
+
     @staticmethod
     def _over_cells(cursor, loc):
         if cursor is None:
@@ -242,12 +271,10 @@ class Watcher:
             if tab.get("skip"):
                 return None                              # вкладку не считаем — подписей нет
             items = [dict(i) for i in tab["items"] if not i.get("carried")]
-        hov = False
-        if self.cursor is not None and self._over_cells(self.cursor, loc):
-            px = self.cursor[0] - (loc[0] + PANEL_OFF[0])
-            py = self.cursor[1] - (loc[1] + PANEL_OFF[1])
-            hov = any(i["x"] - 4 <= px <= i["x"] + 50 and i["y"] - 4 <= py <= i["y"] + 50 for i in items)
-        return dict(loc=loc, items=items, busy=busy, hover=hov,
+        cov = getattr(self, "covered", set())
+        for i in items:
+            i["covered"] = (int(i["x"]), int(i["y"])) in cov       # под подсказкой игры — эту подпись не рисуем
+        return dict(loc=loc, items=items, busy=busy, hover=False,
                     divine=sum(i["divine"] for i in items if not i.get("doubt")),
                     doubt=sum(i["divine"] for i in items if i.get("doubt")))
 

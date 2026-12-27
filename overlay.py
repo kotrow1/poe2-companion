@@ -118,16 +118,17 @@ class Overlay:
             self.shown = True
             self.win.update_idletasks()
             self._setup_window()
-        slots = self.slots_ok and not state["hover"]      # над стопкой — подсказка игры, подписи её не закрывают
+        slots = self.slots_ok
+        shown = [i for i in state["items"] if not i.get("covered")]   # под подсказкой игры — не рисуем (0.9.1)
         key = (slots, k, bar_text(state, rate),
-               tuple((i["x"], i["y"], short(i["divine"], rate), i.get("doubt")) for i in state["items"]) if slots else ())
+               tuple((i["x"], i["y"], short(i["divine"], rate), i.get("doubt")) for i in shown) if slots else ())
         if key == self.drawn:
             return
         self.drawn = key
         cv = self.cv
         cv.delete("all")
         if slots:
-            for it in state["items"]:
+            for it in shown:
                 text = short(it["divine"], rate)
                 if not text:
                     continue

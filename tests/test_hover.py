@@ -219,35 +219,44 @@ def test_hover_unrecognized_stack():
 
 
 def test_labels_hidden_while_scrolling_and_when_banner_jumps():
-    """0.9.1 (у друга: быстрая прокрутка колесом — ценники по всему экрану). Мышь над ячейками, закладку не видно:
-    подписи остаются, только пока картинка стоит; надпись «STASH» не на месте снимка — подписи прячем."""
+    """0.9.1. Мышь над ячейками, закладку не видно (подсказка закрыла / смазана прокруткой). Подсказка игры над
+    одной ячейкой — прячется только её подпись (раньше моргали все); картинка сменилась везде (быстрая прокрутка
+    колесом — у друга ценники разлетались) — прячем все; надпись «STASH» не на месте снимка — прячем все."""
     import threading
     w = stashwatch.Watcher.__new__(stashwatch.Watcher)
     w.lock, w.log, w.open, w.stable, w.pending, w.q = threading.Lock(), (lambda *a: None), True, 0, {}, None
     w.banner, w.cursor, w.busy = None, None, ""
     rs = np.random.RandomState(3)
-    frames = [rs.randint(40, 200, (1009, 1920, 3)).astype(np.uint8) for _ in range(3)]
+    base = rs.randint(40, 200, (1009, 1920, 3)).astype(np.uint8)
     loc0 = (230, 42)
-    panel0 = stashwatch.crop(frames[0], loc0, stashwatch.PANEL_OFF)
+    ox, oy = loc0[0] + stashwatch.PANEL_OFF[0], loc0[1] + stashwatch.PANEL_OFF[1]
+    panel0 = stashwatch.crop(base, loc0, stashwatch.PANEL_OFF)
     w.loc, w.snap_loc, w.last_snap_sig = loc0, loc0, stashwatch.signature(panel0)
     w.prev_sig, w.view_tab, w.view_key, w.view_ok = w.last_snap_sig, None, "k", True
-    w.tabs = {"k": dict(items=[dict(name="Divine Orb", x=10, y=10, divine=1.0)], divine=1.0)}
+    cells = [(10, 10), (60, 10), (110, 10), (10, 60), (60, 60)]
+    w.tabs = {"k": dict(items=[dict(name=f"I{i}", x=x, y=y, divine=1.0) for i, (x, y) in enumerate(cells)],
+                        divine=5.0)}
     orig_fb, orig_tk = stashwatch.find_banner, stashwatch.tab_key
     try:
         stashwatch.tab_key = lambda bar: (None, None)               # закладку закрыла подсказка / смазана
         banner = [loc0]
         stashwatch.find_banner = lambda frame, b: banner[0]
-        cur = (loc0[0] - 215 + 100, loc0[1] + 78 + 100)             # мышь над ячейками
-        w.feed(frames[0], cur)
-        assert w.view_ok and w.overlay() is not None                # та же картинка — подписи на месте
-        w.feed(frames[1], cur)                                      # прокрутка: кадр сменился целиком
+        cur = (ox + 30, oy + 30)                                    # мышь над ячейками
+        tip = base.copy()
+        tip[oy + 55:oy + 120, ox + 55:ox + 400] = 15                # подсказка игры закрыла ячейку (60, 60)
+        for _ in range(3):
+            w.feed(tip, cur)
+            st = w.overlay()
+            assert st is not None
+            hidden = {(i["x"], i["y"]) for i in st["items"] if i["covered"]}
+            assert hidden == {(60, 60)}, hidden                     # остальные подписи не моргают
+        scroll = rs.randint(40, 200, base.shape).astype(np.uint8)  # прокрутка: другая картинка везде
+        w.feed(scroll, cur)
         assert not w.view_ok and w.overlay() is None
-        w.feed(frames[2], cur)
-        assert w.overlay() is None
-        w.feed(frames[2], cur)                                      # картинка встала (подсказка игры) — снова видны
-        assert w.view_ok
+        w.feed(base, cur)
+        assert w.view_ok and w.overlay() is not None
         banner[0] = (600, 30)                                       # ложная находка «STASH» на смазанном кадре
-        w.feed(frames[2], (600 - 215 + 100, 30 + 78 + 100))
+        w.feed(base, (600 - 215 + 30, 30 + 78 + 30))
         assert not w.view_ok and w.overlay() is None
     finally:
         stashwatch.find_banner, stashwatch.tab_key = orig_fb, orig_tk
