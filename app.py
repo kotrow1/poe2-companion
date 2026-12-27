@@ -67,7 +67,8 @@ ABOUT_FEATURES = (
     ("Подсчёт стэша",
      "Открой стэш в игре и переключай вкладки — каждая посчитается сама. Программа узнаёт стопки по значкам, "
      "читает количество и считает цену по poe.ninja. Итог по вкладкам и по всему стэшу — в окне «Стэш»; поиск, "
-     "фильтр по сумме, «проверить» — где распознавание не уверено."),
+     "фильтр по сумме, «проверить» — где распознавание не уверено. Окно «Стэш» можно закрыть крестиком — "
+     "подсчёт, ценники и награды работают дальше; открыть снова — «Подсчёт стэша»."),
     ("Цены на ячейках",
      "Поверх панели стэша у каждой стопки — её цена (дорогое в div, дешёвое в ex), итог — под панелью. "
      "Подписи прозрачны для мыши и прячутся, пока вкладка меняется."),
@@ -109,6 +110,16 @@ class App:
         root.after(200, self.start_acts)
         root.after(300, self.open_stash)
         root.after(4000, lambda: self.check_update(startup=True))   # при каждом запуске
+        root.protocol("WM_DELETE_WINDOW", self.quit)
+
+    def quit(self):
+        """Выход из программы: сохранить вкладки стэша, закрыть все окна."""
+        try:
+            if self.stash():
+                self.stash_win.close()
+        except Exception as e:
+            LOG.info("STASH close failed: %s", e)
+        self.root.destroy()
 
     def build_main(self):
         f = self.frame = ttk.Frame(self.root, padding=14)
@@ -239,11 +250,11 @@ class App:
         msg2.grid(row=5, column=0, columnspan=3, sticky="w")
 
         def check_panel():
-            w = self.stash()
-            if w and w.show_panel():
+            w = self.engine()
+            if w.show_panel():
                 msg2.configure(text=t("Зелёная рамка — область, которую считает программа."))
             else:
-                msg2.configure(text=t("Открой окно «Стэш» и стэш в игре, потом нажми ещё раз."))
+                msg2.configure(text=t("Открой стэш в игре, потом нажми ещё раз."))
         ttk.Button(f, text=t("Показать найденную панель"), command=check_panel).grid(row=4, column=0, sticky="w",
                                                                                     pady=8)
 
@@ -255,10 +266,7 @@ class App:
         msg3.grid(row=3, column=0, columnspan=3, sticky="w")
 
         def select():
-            w = self.stash()
-            if not w:
-                msg3.configure(text=t("Сначала открой окно «Стэш»"))
-                return
+            w = self.engine()
             w.select_region(lambda: msg3.configure(text=t("Область выделена")))
 
         def clear():
@@ -375,13 +383,20 @@ class App:
         self.open_settings("general")
         self.open_settings()
         if self.stash():
-            messagebox.showinfo("PoE2 Companion", t("Язык окна «Стэш» сменится после его повторного открытия"))
+            messagebox.showinfo("PoE2 Companion", t("Язык окна «Стэш» сменится после перезапуска программы"))
 
     def log(self, msg):
         LOG.info("%s", msg)
 
     def save(self):
         save_config(self.cfg)
+
+    def engine(self):
+        """Подсчёт (захват экрана, ценники, награды) живёт в окне «Стэш»: если его нет — создать спрятанным."""
+        if not self.stash():
+            self.open_stash()
+            self.stash_win.win.withdraw()
+        return self.stash_win
 
     def open_stash(self):
         from stashwin import StashWindow

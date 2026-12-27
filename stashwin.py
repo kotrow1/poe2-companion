@@ -112,7 +112,7 @@ class StashWindow:
             self.log(f"OVERLAY disabled: {e}")
         self.win.after(UI_MS, self.refresh)
         self.win.after(OVERLAY_MS, self.overlay_tick)
-        self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.protocol("WM_DELETE_WINDOW", self.hide)
 
     def build(self):
         """Окно в духе WealthyExile: карточки итогов сверху, слева вкладки и категории, справа таблица со значками."""
@@ -847,7 +847,15 @@ class StashWindow:
             stashstore.clear_state(self.store_paths(self.v_league.get())[0])
             self.log("STASH reset")
 
+    def hide(self):
+        """Крестик окна «Стэш» только прячет окно: захват экрана, ценники на ячейках и награды экспедиции работают
+        дальше (раньше закрытие останавливало всё). Открыть снова — «Подсчёт стэша» в главном окне."""
+        self.save_state()
+        self.win.withdraw()
+        self.log("STASH window hidden — still watching")
+
     def close(self):
+        """Полная остановка — при выходе из программы."""
         self.running = False
         self.save_state()
         if self.overlay:
