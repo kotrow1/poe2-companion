@@ -8,7 +8,9 @@
 import difflib
 import re
 
-PAPER_MIN = 0.3            # доля светлой «бумаги» в области: панель открыта (игра за ней — тёмная, ~0.01)
+PAPER_MIN = 0.5            # доля светлой «бумаги» в самой светлой полосе области: панель открыта
+PAPER_BANDS = 8            # полос по высоте: у панели с 1–2 наградами светлые только строки сверху, ниже — тёмная
+                           # пустая «бумага» (по скрину пользователя 28.12: вся область 0.17, полоса строк 0.75)
 MATCH_MIN = 0.86           # нечёткое совпадение названия (ошибки OCR), как в poecraft
 LEVEL_RE = re.compile(r"\(\s*(?:level|lvl|ур(?:овень)?\.?)\s*([0-9lIoOSB]{1,2})\s*\)", re.I)
 # «3x Name» (x бывает латинской, кириллической х или знаком ×; OCR приклеивает его к слову)
@@ -101,10 +103,13 @@ class Pricer:
 
 
 def paper_share(region_bgr):
-    """Доля светлых малонасыщенных пикселей (бумага панели)."""
+    """Доля светлых малонасыщенных пикселей (бумага строк панели) в самой светлой из PAPER_BANDS полос по высоте."""
     import cv2
     hsv = cv2.cvtColor(region_bgr, cv2.COLOR_BGR2HSV)
-    return float(((hsv[..., 2] > 150) & (hsv[..., 1] < 90)).mean())
+    light = (hsv[..., 2] > 150) & (hsv[..., 1] < 90)
+    h = light.shape[0]
+    step = max(1, h // PAPER_BANDS)
+    return max(float(light[y:y + step].mean()) for y in range(0, max(1, h - step + 1), step))
 
 
 def group_rows(lines):

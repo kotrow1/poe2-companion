@@ -655,6 +655,10 @@ class StashWindow:
         if self.pricer is None or self.pricer.catalog_time != self.catalog.updated:
             self.pricer = rewards.Pricer(self.catalog)
             self.pricer.catalog_time = self.catalog.updated
+        if time.time() - getattr(self, "rewards_diag", 0) > 30:     # раз в 30 с: видит ли программа панель
+            self.rewards_diag = time.time()
+            self.log(f"REWARDS check: area {w}x{h} at {x},{y} of {fw}x{fh}, paper={rewards.paper_share(crop):.2f} "
+                     f"(open from {rewards.PAPER_MIN})")
         try:
             rows = rewards.read_panel(crop, read_boxes, self.pricer)
         except Exception as e:

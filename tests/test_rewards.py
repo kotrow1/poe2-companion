@@ -49,6 +49,17 @@ def test_read_panel():
     assert rewards.read_panel(np.zeros((200, 400, 3), np.uint8), boxes, rewards.Pricer(catalog())) is None
 
 
+
+def test_panel_with_two_rewards_is_open():
+    """Панель с 1–2 наградами: светлые только строки сверху, ниже — тёмная пустая «бумага» (скрин 28.12) — открыта.
+    Тёмная игра без панели — закрыта."""
+    import numpy as np
+    region = np.full((600, 500, 3), (70, 95, 115), np.uint8)       # тёмная «бумага» (BGR)
+    region[50:200] = (170, 200, 215)                                 # две светлые строки наград
+    assert rewards.paper_share(region) >= rewards.PAPER_MIN
+    dark = np.random.RandomState(0).randint(0, 90, (600, 500, 3)).astype(np.uint8)
+    assert rewards.paper_share(dark) < rewards.PAPER_MIN
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
