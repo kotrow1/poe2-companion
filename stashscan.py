@@ -129,7 +129,7 @@ class Scanner:
             X, Y = x0 + best_loc[0], y0 + best_loc[1]
             if any(abs(X - o.x) < s * 0.6 and abs(Y - o.y) < s * 0.6 for o in hits):
                 continue
-            hits.append(Hit(best_p.name, best_p.category, X, Y, s, round(best_v, 3), self._occupied(img, X, Y),
+            hits.append(Hit(best_p.name, best_p.category, X, Y, s, round(best_v, 3), self._occupied(img, X, Y, best_v),
                             margin=round(float(margin), 3)))
         self._drop_strangers(hits)
         self._resolve_tiers(hits)
@@ -159,7 +159,7 @@ class Scanner:
                               nan=-1, posinf=-1, neginf=-1)
             _, v, _, loc = cv2.minMaxLoc(r)
             X, Y = x0 + loc[0], y0 + loc[1]
-            occ = self._occupied(img, X, Y)
+            occ = self._occupied(img, X, Y, v)
             if occ and v < self.accept:
                 return None                        # в ячейке что-то другое (или карта не от этой вкладки)
             if not occ:
@@ -234,15 +234,23 @@ class Scanner:
             count[hh.category] = count.get(hh.category, 0) + 1
         hits[:] = [hh for hh in hits if count[hh.category] / len(hits) >= share or hh.score >= sure]
 
-    def _occupied(self, img, x, y):
-        """Занятая ячейка — тёмно-синий фон по верхнему и нижнему краю значка."""
+    OCC_BRIGHT = 150          # яркий значок (90-й перцентиль яркости): у лежащих 160–240, у блёклых пустых — до 60
+    OCC_SURE = 0.8            # …и узнан уверенно (ложные находки на узорах панели — 0.62–0.74)
+
+    def _occupied(self, img, x, y, score=0.0):
+        """Занятая ячейка: тёмно-синий фон по верхнему и нижнему краю значка, либо (крупные значки — Perfect-эссенции —
+        закрывают край целиком) значок яркий, а не блёклый «призрак», и узнан уверенно."""
         s = self.size
         edge = np.concatenate([img[y:y + 3, x:x + s].reshape(-1, 3), img[y + s - 3:y + s, x:x + s].reshape(-1, 3)])
-        if edge.size == 0:
+        c = img[y + s // 6:y + s - s // 6, x + s // 6:x + s - s // 6]
+        if edge.size == 0 or c.size == 0:
             return False
         e = edge.astype(int)
         share = float(((e[:, 0] > e[:, 1] + 10) & (e[:, 0] > e[:, 2] + 10)).mean())
-        return share >= self.occupied_min
+        v90 = float(np.percentile(cv2.cvtColor(c, cv2.COLOR_BGR2HSV)[..., 2], 90))
+        if share >= self.occupied_min:
+            return v90 >= 45                     # синий фон, но совсем тёмная середина — это не стопка
+        return v90 >= self.OCC_BRIGHT and score >= self.OCC_SURE
 
     def _resolve_tiers(self, hits):
         """Тиры с одинаковым значком: в одном ряду слева направо — обычный, Greater, Perfect."""
@@ -343,7 +351,7 @@ class DigitReader:
             dist, best = min((float(np.abs(self.t[d] - g).mean()), d) for d in self.t)
             if dist > self.max_dist:            # не похоже на цифру — число кончилось
                 break
-            text += best
+            text += best[0]                     # «5b» — второй образец той же цифры
         return text
 
     def __call__(self, img, hits):
@@ -353,9 +361,9 @@ class DigitReader:
             txt = ""
             for dy in (-8, -2, -14):        # значок бывает меньше или больше ячейки — пробуем полосу пониже и повыше
                 band = img[max(0, hh.y + dy):hh.y + dy + 20, max(0, hh.x - 10):hh.x + 36]
-                txt = self.read(band) if band.size else ""
-                if txt:
-                    break
+                got = self.read(band) if band.size else ""
+                if len(got) > len(txt):     # полоса могла срезать первую цифру («16» -> «6») — берём самое длинное
+                    txt = got
             if txt:
                 hh.qty, hh.qty_read = int(txt[:6]), True
         return hits
