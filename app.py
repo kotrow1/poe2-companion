@@ -75,11 +75,19 @@ class App:
         self.stash_win = None
         LOG.info("START version=%s frozen=%s lang=%s", updater.VERSION, FROZEN, i18n.LANG)
         root.title(f"PoE2 Companion {updater.VERSION}")
-        root.geometry("420x190")
+        root.geometry("440x230")
         root.minsize(380, 170)
         if sv_ttk:
             sv_ttk.set_theme("dark")
+        self.acts = None
+        try:
+            from acts import ActHelper
+            self.acts = ActHelper(root, cfg, lambda: save_config(cfg))
+        except Exception:
+            import traceback
+            LOG.error("ERROR acts %s", traceback.format_exc())
         self.build_main()
+        self.show_acts_state()
         root.after(300, self.open_stash)
         root.after(4000, lambda: self.check_update(startup=True))   # при каждом запуске
 
@@ -90,6 +98,8 @@ class App:
         ttk.Label(f, text="PoE2 Companion", font=("Segoe UI", 14, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
         ttk.Label(f, text=t("Оценка стэша по ценам poe.ninja"), foreground=GRAY).grid(
             row=1, column=0, columnspan=3, sticky="w")
+        self.acts_lbl = ttk.Label(f, text="", foreground=GRAY, wraplength=380)
+        self.acts_lbl.grid(row=5, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ttk.Button(f, text=t("Подсчёт стэша"), command=self.open_stash).grid(row=2, column=0, sticky="w", pady=(12, 0))
         row = ttk.Frame(f)
         row.grid(row=2, column=1, columnspan=2, sticky="e", pady=(12, 0))
@@ -102,6 +112,11 @@ class App:
                                cursor="hand2")
         self.about.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
         self.about.bind("<Button-1>", lambda e: webbrowser.open(updater.RELEASES_URL))
+
+    def show_acts_state(self):
+        if self.acts and self.acts_lbl.winfo_exists():
+            self.acts_lbl.configure(text=self.acts.status())
+        self.root.after(1000, self.show_acts_state)
 
     def stash(self):
         w = self.stash_win
@@ -190,6 +205,8 @@ class App:
         ttk.Button(rr, text=t("Выделить панель наград"), command=select).pack(side="left")
         ttk.Button(rr, text=t("Сбросить"), command=clear).pack(side="left", padx=(8, 0))
 
+        if self.acts:
+            self.acts.settings(f, 23)
         ttk.Label(f, text=t("Программа"), font=("Segoe UI", 11, "bold")).grid(row=30, column=0, columnspan=3,
                                                                               sticky="w", pady=(12, 0))
         ttk.Label(f, text=t("Язык")).grid(row=31, column=0, sticky="w", pady=4)
@@ -215,6 +232,8 @@ class App:
         i18n.set_lang(code)
         self.frame.destroy()
         self.build_main()
+        if self.acts:
+            self.acts.render()
         self.settings_win.destroy()
         self.open_settings()
         if self.stash():
@@ -292,6 +311,9 @@ def selftest():
         out.append(f"stash: opencv {cv2.__version__}, digits + banner ok")
         import overlay
         out.append(f"overlay: {overlay.short(2.5, 100)}")
+        import acts
+        from route import Route
+        out.append(f"route: {len(Route.load(acts.route_path()).zones)} zones")
         import rewards
         assert rewards.parse_row("1x Thaumaturgic Flux (Level 19)") == (1, "Thaumaturgic Flux", 19)
         out.append("rewards ok")

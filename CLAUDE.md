@@ -2,8 +2,8 @@
 
 **Прайсчек стэша Path of Exile 2** (Windows): смотрит на экран, узнаёт стопки на вкладках стэша, цены poe.ninja,
 ценники на ячейках. Это ядро продукта — развиваем его и будем добавлять новое вокруг прайсчека.
-Помощник по актам (лог `Client.txt`, советы по зонам, таймер, заметки) **убран в 0.6.0 по решению пользователя**
-(«не актуально») — не возвращать. Общение с пользователем — на русском; интерфейс — ru/en.
+Помощник по актам (лог `Client.txt`, советы по зонам, таймер, заметки): убран в 0.6.0, **возвращён в 0.8.0 по просьбе
+пользователя** (другу пригодился) — второстепенный, сам прячется после кампании (см. «Помощник по актам»). Общение с пользователем — на русском; интерфейс — ru/en.
 Соседний проект того же автора — `kotrow1/poecraft` (PoE 1, Craft Guard): оттуда взяты `updater.py`,
 `paths.py`, `i18n.py`, схема выпусков и exe.
 
@@ -19,12 +19,15 @@
 | `app.py` | Главное окно (Подсчёт стэша, ⚙ Настройки, Журнал, обновление), окно настроек (`open_settings`), `--selftest` для CI; окно «Стэш» открывается при запуске |
 | `stash.py`, `stashscan.py`, `stashwatch.py`, `stashwin.py`, `hover.py`, `ocr.py`, `overlay.py` | Подсчёт стэша с экрана: цены poe.ninja, распознавание, наблюдение за вкладками, окно, подсказка при наведении, Windows OCR, подписи цен поверх панели (см. «Стэш») |
 | `updater.py`, `paths.py`, `i18n.py` | Как в poecraft: обновление из GitHub Releases (исходники — архивом, exe — файлом с SHA-256), папка программы, `t()` + словарь `EN` |
-| `logwatch.py`, `route.py` | Пустые заглушки: старые версии (< 0.6.0), обновляясь из исходников, требуют их в архиве (`REQUIRED`) |
+| `acts.py` | Помощник по актам: окно поверх игры, опрос лога, автоскрытие после кампании, раздел в настройках |
+| `logwatch.py` | Разбор `Client.txt`: `Generating level N area "CODE"` → `Area`, `[SCENE] Set Source [Zone]` / `You have entered Zone.` → `Zone`, `Name (Class) is now level N` → `LevelUp`; `LogTail` |
+| `route.py` | Маршрут из `data/route.json`, советы, `level_advice`, `Splits` (таймер, `splits.json`), `Notes` (`notes.json`), `stage` (кампания/эндгейм) |
+| `data/route.json` | Зоны по актам: `name` (англ., как в логе), `name_ru`, `town`, `boss`, `tips {ru, en}`, `draft` |
 | `rewards.py` | Цены на панели наград экспедиции (OCR текста строк), см. «Награды экспедиции» |
-| `tests/` | `test_rewards.py`, `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
+| `tests/` | `test_core.py` (лог, маршрут, уровни, таймер, заметки, кампания/эндгейм), `test_rewards.py`, `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
 
 Пользовательское (не в git, обновление не трогает): `config.json`, `companion.log`, `prices/`, `stash_debug/`,
-`learned_slots.json`, `slot_maps.json` (`notes.json`, `splits.json` — от помощника по актам, остались в `KEEP`).
+`learned_slots.json`, `slot_maps.json` `notes.json`, `splits.json` (помощник по актам).
 
 ## Журнал программы
 `companion.log` рядом с программой (кнопка «Журнал»), до 1 МБ + `.1`: `START`, `STASH …`, `HOVER …`, `PRICES …`,
@@ -51,6 +54,21 @@
   `stash_debug/…_rewards.png`); `overlay.RewardOverlay` — колонка справа от области.
 - Категория poe.ninja `Verisium` добавлена в `stash.CATEGORIES`. Тесты — `tests/test_rewards.py` (синтетика).
   Настоящий OCR панели не проверен — ждём строки `REWARDS` из журнала пользователя.
+
+## Помощник по актам (0.8.0)
+- `acts.ActHelper(root, cfg, save)` — создаётся в `App.__init__`; строка состояния в главном окне (`status()`),
+  раздел в настройках (`settings(f, row)`). Конфиг: `acts` (вкл.), `acts_endgame` (кампания пройдена — окно
+  спрятано), `log_path`, `alpha`, `font`, `locked`, `x`, `y`.
+- Автоскрытие: `route.stage(code, area_level, zone_in_route)` на каждом входе в зону: код `Map…` или область
+  ≥ `ENDGAME_LEVEL` 65 вне маршрута -> эндгейм (прячем); зона маршрута (не город) ниже 65 -> снова кампания
+  (новый персонаж). Город/убежище — не меняет. Кнопка «Показать снова» в настройках.
+- Журнал: `ACTS …`, `GAMELOG`, `RAW` / `UNPARSED`, `AREA`, `ZONE 'имя' -> act N #i | …` (`NOT-IN-ROUTE`), `LEVEL`,
+  `SPLIT`, `NOTE`.
+- Данные маршрута: акты 1–4 + интерлюдии по гайду ранней версии, всё `draft: true`. **Акты 5–6 (1.0) не добавлены**:
+  нужны сайты с гайдами (metabot.gg, timesaver.gg, poe2wiki, poe2db — сеть сессии их не пускала, 27.12.2026).
+  По поиску: акт 5 — Oriath (Oriath Harbour … Square of the Saviour, босс Lumerius, 54–60), акт 6 — город
+  All That Remains, Corrupted Expanse, сны Asala/Doryani/Tavakai, Oriana's Dream, Domain of the Beast,
+  Nexus of Nightmare (Зверь), 61–64 — не проверено.
 
 ## Выпуск
 Как в poecraft: поднять `VERSION` в `updater.py`, раздел в `CHANGELOG.md`, пуш в `main` → workflow соберёт

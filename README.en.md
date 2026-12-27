@@ -16,12 +16,16 @@ Windows 10/11 · free · no install
 - **Prices refresh by themselves** (hourly by default, configurable) — totals update without re-viewing tabs.
 - Any resolution (tested 1920×1080 and 2560×1440), windowed or borderless.
 
+## Act helper
+Zone tips over the game (from the game log), the next zone, a run timer and your notes. It hides itself once the
+campaign is done and shows again for a new character. Can be turned off in Settings.
+
 ## Settings (⚙)
 Price refresh interval and “Refresh prices now”, prices on slots, debug snapshots, “Show detected panel” (a frame
 around the area the program reads), language, update checks.
 
 ## How it works
-The program only looks at the screen (captures of the game window) and shows its own windows. **It never presses or
+The program only looks at the screen (captures of the game window), reads the game log `Client.txt` and shows its own windows. **It never presses or
 clicks anything in the game**, doesn't read game memory and doesn't change game files. Labels are click-through.
 
 ## Feedback
