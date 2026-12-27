@@ -64,11 +64,14 @@
   (новый персонаж). Город/убежище — не меняет. Кнопка «Показать снова» в настройках.
 - Журнал: `ACTS …`, `GAMELOG`, `RAW` / `UNPARSED`, `AREA`, `ZONE 'имя' -> act N #i | …` (`NOT-IN-ROUTE`), `LEVEL`,
   `SPLIT`, `NOTE`.
-- Данные маршрута: акты 1–4 + интерлюдии по гайду ранней версии, всё `draft: true`. **Акты 5–6 (1.0) не добавлены**:
-  нужны сайты с гайдами (metabot.gg, timesaver.gg, poe2wiki, poe2db — сеть сессии их не пускала, 27.12.2026).
-  По поиску: акт 5 — Oriath (Oriath Harbour … Square of the Saviour, босс Lumerius, 54–60), акт 6 — город
-  All That Remains, Corrupted Expanse, сны Asala/Doryani/Tavakai, Oriana's Dream, Domain of the Beast,
-  Nexus of Nightmare (Зверь), 61–64 — не проверено.
+- Данные маршрута (0.8.1): **1.0, 6 актов, интерлюдий нет** (заменены актами 5–6), 101 зона. Собрано с metabot.gg
+  (страницы `/en/…/campaign/act-N` и `/ru_RU/…`: карта зон `BXpN2a_node` — имя, уровень, город, боссы; таблица
+  постоянных бонусов — награда, зона, как получить) скриптом `scratchpad/tools/build_route.py` (вне репозитория;
+  хосты metabot.gg, timesaver.gg, poe2wiki, poe2db разрешены в среде 27.12.2026, poe2wiki отдаёт 403).
+  Поля зоны: `name`, `name_ru`, `town`, `level`, `boss`, `boss_ru`, `tips {ru, en}` (только постоянные бонусы +
+  испытания Восхождения), `draft: false`. Порядок — как на карте metabot (примерно путь), `next_zone` по нему.
+  Русские названия бонусов — их перевод (`очк. пассивных умений`). Акт 6 кончается Nexus of Nightmare (64),
+  эндгейм — 65+ (`ENDGAME_LEVEL`).
 
 ## Выпуск
 Как в poecraft: поднять `VERSION` в `updater.py`, раздел в `CHANGELOG.md`, пуш в `main` → workflow соберёт

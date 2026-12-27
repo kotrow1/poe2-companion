@@ -17,7 +17,7 @@ Windows 10/11 · free · no install
 - Any resolution (tested 1920×1080 and 2560×1440), windowed or borderless.
 
 ## Act helper
-Zone tips over the game (from the game log), the next zone, a run timer and your notes. It hides itself once the
+Zone tips over the game (from the game log), the next zone, a run timer and your notes. All 6 acts of 1.0 with bosses and permanent rewards. It hides itself once the
 campaign is done and shows again for a new character. Can be turned off in Settings.
 
 ## Settings (⚙)

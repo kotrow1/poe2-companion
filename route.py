@@ -17,6 +17,14 @@ class ZoneInfo:
     boss: str = ""
     tips: dict = field(default_factory=dict)     # {"ru": [...], "en": [...]}
     draft: bool = True      # совет не сверен с игрой 1.0
+    boss_ru: str = ""
+    level: int = 0          # уровень области (у городов 0)
+
+    def title(self, lang):
+        return self.name_ru if lang == "ru" and self.name_ru else self.name
+
+    def boss_name(self, lang):
+        return self.boss_ru if lang == "ru" and self.boss_ru else self.boss
 
 
 class Route:
@@ -28,7 +36,8 @@ class Route:
             self.acts.append((act["act"], act.get("title", f"Act {act['act']}")))
             for i, z in enumerate(act.get("zones", [])):
                 self.zones.append(ZoneInfo(act["act"], i, z["name"], z.get("name_ru", ""), z.get("town", False),
-                                           z.get("boss", ""), z.get("tips", {}), z.get("draft", True)))
+                                           z.get("boss", ""), z.get("tips", {}), z.get("draft", True),
+                                           z.get("boss_ru", ""), z.get("level", 0)))
         self.by_name = {}
         for z in self.zones:                       # английский и русский клиент пишут в лог разные имена
             for n in (z.name, z.name_ru):

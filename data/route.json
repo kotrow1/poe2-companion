@@ -1,5 +1,5 @@
 {
- "_comment": "Маршрут и советы по ранней версии игры (Early Access), все draft: сверить с 1.0. Акты 5–6 — после выхода. name — как в английском клиенте (пишет лог), name_ru — русский клиент.",
+ "_comment": "PoE 2 1.0 campaign (6 acts, no Interludes). Zones in route order, area levels, bosses and permanent rewards — game data via metabot.gg (en + ru_RU), checked 27.12.2026.",
  "general": {
   "town": {
    "ru": [
@@ -27,142 +27,173 @@
    "zones": [
     {
      "name": "The Riverbank",
+     "name_ru": "Берег реки",
+     "level": 1,
      "boss": "The Bloated Miller",
-     "tips": {
-      "ru": [
-       "Босс в конце зоны, дальше — лагерь"
-      ],
-      "en": [
-       "Boss at the end of the zone, then the camp"
-      ]
-     }
+     "boss_ru": "Раздувшийся мельник",
+     "draft": false
     },
     {
      "name": "Clearfell Encampment",
-     "town": true
+     "name_ru": "Лагерь Клирфелл",
+     "town": true,
+     "draft": false
     },
     {
      "name": "Clearfell",
+     "name_ru": "Клирфелл",
+     "level": 2,
      "boss": "Beira of the Rotten Pack",
+     "boss_ru": "Бейра из Гнилой стаи",
+     "draft": false,
      "tips": {
       "ru": [
-       "Убей Бейру из Гнилой стаи: +10% к сопротивлению холоду",
-       "По пути — Mud Burrow, босс The Devourer"
+       "Убейте Бейра из Гнилой стаи: +10% к сопротивлению холоду"
       ],
       "en": [
-       "Kill Beira of the Rotten Pack: +10% cold resistance",
-       "Mud Burrow on the way — boss The Devourer"
+       "Kill Beira of the Rotten Pack: +10% to Cold Resistance"
       ]
-     },
-     "name_ru": "Клирфелл"
+     }
     },
     {
      "name": "Mud Burrow",
-     "boss": "The Devourer"
+     "name_ru": "Грязевая нора",
+     "level": 3,
+     "boss": "The Devourer",
+     "boss_ru": "Пожиратель",
+     "draft": false
     },
     {
      "name": "The Grelwood",
-     "tips": {
-      "ru": [
-       "Развилка: The Red Vale и The Grim Tangle — нужны обе"
-      ],
-      "en": [
-       "Fork: The Red Vale and The Grim Tangle — you need both"
-      ]
-     }
+     "name_ru": "Грельвуд",
+     "level": 4,
+     "boss": "The Brambleghast",
+     "boss_ru": "Жуткий колючник",
+     "draft": false
     },
     {
      "name": "The Red Vale",
-     "boss": "The Rust King"
+     "name_ru": "Красная Долина",
+     "level": 5,
+     "boss": "The Rust King",
+     "boss_ru": "Ржавый король",
+     "draft": false
     },
     {
-     "name": "The Grim Tangle"
+     "name": "Root Hollow",
+     "name_ru": "Яма в корнях",
+     "level": 15,
+     "boss": "The Rotten Druid",
+     "boss_ru": "Сгнивший друид",
+     "draft": false
+    },
+    {
+     "name": "The Grim Tangle",
+     "name_ru": "Мрачные заросли",
+     "level": 6,
+     "boss": "The Rotten Druid",
+     "boss_ru": "Сгнивший друид",
+     "draft": false
     },
     {
      "name": "Cemetery of the Eternals",
-     "tips": {
-      "ru": [
-       "Два склепа: Mausoleum of the Praetor и Tomb of the Consort"
-      ],
-      "en": [
-       "Two crypts: Mausoleum of the Praetor and Tomb of the Consort"
-      ]
-     }
+     "name_ru": "Кладбище Вечных",
+     "level": 7,
+     "boss": "Lachlann of Endless Lament",
+     "boss_ru": "Лакланн вечностенающий",
+     "draft": false
     },
     {
-     "name": "Mausoleum of the Praetor"
+     "name": "Mausoleum of the Praetor",
+     "name_ru": "Мавзолей претора",
+     "level": 8,
+     "boss": "Draven, the Eternal Praetor",
+     "boss_ru": "Дрейвен, претор Вечных",
+     "draft": false
     },
     {
-     "name": "Tomb of the Consort"
+     "name": "Tomb of the Consort",
+     "name_ru": "Супружеская гробница",
+     "level": 8,
+     "boss": "Asinia, the Praetor's Consort",
+     "boss_ru": "Азиния, супруга претора",
+     "draft": false
     },
     {
      "name": "Hunting Grounds",
-     "boss": "Crowbell",
      "name_ru": "Охотничьи угодья",
+     "level": 10,
+     "boss": "The Crowbell",
+     "boss_ru": "Колокольщик",
+     "draft": false,
      "tips": {
       "ru": [
-       "Убей Колокольщика (Crowbell): +2 очка пассивных умений"
+       "Убейте Колокольщик (Book of Specialisation): +2 очк. пассивных умений"
       ],
       "en": [
-       "Kill Crowbell: +2 passive skill points"
+       "Kill The Crowbell (Book of Specialisation): +2 passive skill points"
       ]
      }
     },
     {
      "name": "Freythorn",
+     "name_ru": "Фрейторн",
+     "level": 11,
      "boss": "The King in the Mists",
+     "boss_ru": "Хозяин в Туманах",
+     "draft": false,
      "tips": {
       "ru": [
-       "Зачисти 4 ритуальных алтаря, убей Хозяина в Туманах: +30 к духу"
+       "Победите Хозяин в Туманах, призванного через алтари Ритуала: +30 к духу"
       ],
       "en": [
-       "Clear the 4 ritual altars, kill the King in the Mists: +30 Spirit"
+       "Defeat The King in the Mists, summoned through the Ritual altars: +30 to Spirit"
       ]
-     },
-     "name_ru": "Фрейторн"
+     }
     },
     {
      "name": "Ogham Farmlands",
      "name_ru": "Фермерские земли Огама",
+     "level": 12,
+     "draft": false,
      "tips": {
       "ru": [
-       "Найди Лютню Уны (Una's Lute): +2 очка пассивных умений"
+       "Верните Уне её лютню: +2 очк. пассивных умений"
       ],
       "en": [
-       "Find Una's Lute: +2 passive skill points"
+       "Return Una's Lute to Una: +2 passive skill points"
       ]
      }
     },
     {
      "name": "Ogham Village",
-     "boss": "The Executioner",
      "name_ru": "Деревня Огам",
-     "tips": {
-      "ru": [
-       "Найди кузнечные инструменты — откроют верстак для разборки (раз за лигу)"
-      ],
-      "en": [
-       "Find the Smithing Tools — unlocks the salvage bench (once per league)"
-      ]
-     }
+     "level": 13,
+     "boss": "The Executioner",
+     "boss_ru": "Палач",
+     "draft": false
     },
     {
-     "name": "The Manor Ramparts"
+     "name": "The Manor Ramparts",
+     "name_ru": "Стены замка",
+     "level": 14,
+     "draft": false
     },
     {
      "name": "Ogham Manor",
-     "boss": "Candlemass, the Living Rite",
+     "name_ru": "Замок Огам",
+     "level": 15,
+     "boss": "Candlemass, the Living Rite, Count Geonor",
+     "boss_ru": "Сретение, оживший ритуал, Граф Жеонор",
+     "draft": false,
      "tips": {
       "ru": [
-       "Убей Сретение, оживший ритуал: +20 к максимуму здоровья",
-       "Дальше босс акта Count Geonor — проверь сопротивления"
+       "Убейте Сретение, оживший ритуал: +20 к максимуму здоровья"
       ],
       "en": [
-       "Kill Candlemass, the Living Rite: +20 maximum Life",
-       "Then the act boss Count Geonor — check resistances"
+       "Kill Candlemass, the Living Rite: +20 to maximum Life"
       ]
-     },
-     "name_ru": "Замок Огам"
+     }
     }
    ]
   },
@@ -171,78 +202,114 @@
    "title": "Act 2",
    "zones": [
     {
-     "name": "Vastiri Outskirts"
+     "name": "Vastiri Outskirts",
+     "name_ru": "Окраины Вастири",
+     "level": 16,
+     "boss": "Rathbreaker",
+     "boss_ru": "Бурголом",
+     "draft": false
     },
     {
      "name": "The Ardura Caravan",
-     "town": true
+     "name_ru": "Караван Ардура",
+     "town": true,
+     "draft": false
     },
     {
-     "name": "Mawdun Quarry"
+     "name": "Mawdun Quarry",
+     "name_ru": "Каменоломня Маудун",
+     "level": 17,
+     "draft": false
     },
     {
-     "name": "Mawdun Mine"
+     "name": "Mawdun Mine",
+     "name_ru": "Шахта Маудун",
+     "level": 18,
+     "boss": "Rudja, the Dread Engineer",
+     "boss_ru": "Руджа, инженер ужаса",
+     "draft": false
     },
     {
-     "name": "Traitor's Passage"
+     "name": "Traitor's Passage",
+     "name_ru": "Тропа Изменницы",
+     "level": 19,
+     "boss": "Balbala, the Traitor",
+     "boss_ru": "Балбала Изменница",
+     "draft": false
     },
     {
-     "name": "The Halani Gates"
+     "name": "The Halani Gates",
+     "name_ru": "Ворота Халани",
+     "level": 20,
+     "boss": "Jamanra, the Risen King",
+     "boss_ru": "Яманра, Восставший Царь",
+     "draft": false
     },
     {
      "name": "Keth",
      "name_ru": "Кет",
+     "level": 21,
      "boss": "Kabala, Constrictor Queen",
+     "boss_ru": "Царица угнетателей Кабала",
+     "draft": false,
      "tips": {
       "ru": [
-       "Убей Кабалу, царицу угнетателей: +2 очка пассивных умений",
-       "Выбей Реликвию клана Кабалы — понадобится в Долине Титанов"
+       "Убейте Царица угнетателей Кабала: +2 очк. пассивных умений",
+       "Положите реликвию Кабалы или реликвию Клана солнца на здешний алтарь. Их можно менять позже: Выберите одно: 30% увеличение количества получаемых зарядов оберегов и +1 ячейка для оберегов / 30% увеличение длительности эффекта оберега и +1 ячейка для оберегов (можно изменить позже)"
       ],
       "en": [
        "Kill Kabala, Constrictor Queen: +2 passive skill points",
-       "Farm the Kabala Clan Relic — needed in the Valley of the Titans"
+       "Place Kabala's relic or the Sun Clan relic on the altar here. You can swap them later: Choose one: 30% increased Charm Charges gained and +1 Charm Slot / 30% increased Charm Effect Duration and +1 Charm Slot (can be changed later)"
       ]
      }
     },
     {
-     "name": "The Lost City"
+     "name": "The Lost City",
+     "name_ru": "Затерянный город",
+     "level": 22,
+     "draft": false
     },
     {
-     "name": "Buried Shrines"
+     "name": "Buried Shrines",
+     "name_ru": "Захоронённые святилища",
+     "level": 23,
+     "boss": "Azarian, the Forsaken Son",
+     "boss_ru": "Азариан, Брошенный сын",
+     "draft": false
     },
     {
-     "name": "Mastodon Badlands"
+     "name": "Mastodon Badlands",
+     "name_ru": "Бесплодные земли мастодонтов",
+     "level": 21,
+     "draft": false
     },
     {
      "name": "The Bone Pits",
      "name_ru": "Костяные ямы",
-     "tips": {
-      "ru": [
-       "Выбей Реликвию клана Солнца — понадобится в Долине Титанов"
-      ],
-      "en": [
-       "Farm the Sun Clan Relic — needed in the Valley of the Titans"
-      ]
-     }
+     "level": 22,
+     "boss": "Ekbab, Ancient Steed",
+     "boss_ru": "Экбаб, древний скакун",
+     "draft": false
     },
     {
      "name": "Valley of the Titans",
      "name_ru": "Долина Титанов",
-     "tips": {
-      "ru": [
-       "Положи обе реликвии на алтарь: бонус к оберегам (+1 слот; заряды или длительность), можно менять"
-      ],
-      "en": [
-       "Place both relics on the altar: charm bonus (+1 slot; charges or duration), changeable"
-      ]
-     }
+     "level": 21,
+     "draft": false
     },
     {
-     "name": "The Titan Grotto"
+     "name": "The Titan Grotto",
+     "name_ru": "Грот Титанов",
+     "level": 22,
+     "boss": "Zalmarath, the Colossus",
+     "boss_ru": "Залмарат, Колосс",
+     "draft": false
     },
     {
      "name": "Trial of the Sekhemas",
      "name_ru": "Испытание Сехем",
+     "level": 22,
+     "draft": false,
      "tips": {
       "ru": [
        "Barya Балбалы — на алтарь: испытание Восхождения (+2 очка)"
@@ -255,44 +322,52 @@
     {
      "name": "Deshar",
      "name_ru": "Дешар",
+     "level": 28,
+     "draft": false,
      "tips": {
       "ru": [
-       "Найди Прощальное письмо и отнеси Шамбрин: +2 очка пассивных умений"
+       "Доставьте последнее письмо Shambrin: +2 очк. пассивных умений"
       ],
       "en": [
-       "Find the Final Letter, bring it to Shambrin: +2 passive skill points"
+       "Deliver the Final Letter to Shambrin: +2 passive skill points"
       ]
      }
     },
     {
-     "name": "Path of Mourning"
+     "name": "Path of Mourning",
+     "name_ru": "Путь скорби",
+     "level": 29,
+     "draft": false
     },
     {
      "name": "The Spires of Deshar",
      "name_ru": "Шпили Дешара",
+     "level": 30,
+     "boss": "Tor Gul, the Defiler",
+     "boss_ru": "Тор Гул, Осквернитель",
+     "draft": false,
      "tips": {
       "ru": [
-       "Кликни святыню сестёр Гарухан: +10% к сопротивлению молнии"
+       "Активируйте святилище Sisters of Garukhan: +10% к сопротивлению молнии"
       ],
       "en": [
-       "Click the Sisters of Garukhan shrine: +10% lightning resistance"
+       "Activate the Sisters of Garukhan shrine: +10% to Lightning Resistance"
       ]
      }
     },
     {
-     "name": "The Dreadnought"
+     "name": "The Dreadnought's Wake",
+     "name_ru": "След Дредноута",
+     "level": 30,
+     "draft": false
     },
     {
-     "name": "Dreadnought Vanguard",
-     "boss": "Jamanra",
-     "tips": {
-      "ru": [
-       "Босс акта — проверь сопротивления и флаконы"
-      ],
-      "en": [
-       "Act boss — check resistances and flasks"
-      ]
-     }
+     "name": "Dreadnought",
+     "name_ru": "Дредноут",
+     "level": 31,
+     "boss": "Jamanra, the Abomination",
+     "boss_ru": "Яманра, Чудовище",
+     "draft": false
     }
    ]
   },
@@ -303,26 +378,27 @@
     {
      "name": "Sandswept Marsh",
      "name_ru": "Занесённое песком болото",
-     "tips": {
-      "ru": [
-       "Орокский костёр: жёлтая корзина — гарантированная Малая сфера златокузнеца"
-      ],
-      "en": [
-       "Orok campfire: the yellow basket always drops a Lesser Jeweller's Orb"
-      ]
-     }
+     "level": 33,
+     "boss": "Rootdredge",
+     "boss_ru": "Древокорень",
+     "draft": false
     },
     {
      "name": "Ziggurat Encampment",
-     "town": true
+     "name_ru": "Лагерь на зиккурате",
+     "town": true,
+     "draft": false
     },
     {
      "name": "Jungle Ruins",
      "name_ru": "Развалины в джунглях",
+     "level": 34,
      "boss": "Mighty Silverfist",
+     "boss_ru": "Могучий Седой кулак",
+     "draft": false,
      "tips": {
       "ru": [
-       "Убей Могучего Седого кулака: +2 очка пассивных умений"
+       "Убейте Могучий Седой кулак: +2 очк. пассивных умений"
       ],
       "en": [
        "Kill Mighty Silverfist: +2 passive skill points"
@@ -332,278 +408,624 @@
     {
      "name": "The Venom Crypts",
      "name_ru": "Ядовитые крипты",
+     "level": 35,
+     "draft": false,
      "tips": {
       "ru": [
-       "Найди Яд трупной змеи и отнеси Серви: постоянный бонус на выбор — НЕЛЬЗЯ поменять"
+       "Принесите Venom Vial Серви: Выберите одно: 25% увеличение порога оглушения / 30% увеличение порога стихийных состояний / 25% повышение скорости регенерации маны (выбор окончательный)"
       ],
       "en": [
-       "Find the Corpse-snake Venom, bring it to Servi: permanent bonus of your choice — CAN'T be changed"
+       "Bring the Venom Vial to Servi: Choose one: 25% increased Stun Threshold / 30% increased Elemental Ailment Threshold / 25% increased Mana Regeneration Rate (choice is final)"
       ]
      }
     },
     {
-     "name": "Infested Barrens"
+     "name": "The Matlan Waterways",
+     "name_ru": "Водотоки Матлан",
+     "level": 39,
+     "draft": false
+    },
+    {
+     "name": "The Azak Bog",
+     "name_ru": "Болото Азак",
+     "level": 40,
+     "boss": "Ignagduk, the Bog Witch",
+     "boss_ru": "Игнагдук, Ведьма из трясин",
+     "draft": false,
+     "tips": {
+      "ru": [
+       "Убейте Игнагдук, Ведьма из трясин: +30 к духу"
+      ],
+      "en": [
+       "Kill Ignagduk, the Bog Witch: +30 to Spirit"
+      ]
+     }
+    },
+    {
+     "name": "Infested Barrens",
+     "name_ru": "Заражённые земли",
+     "level": 35,
+     "draft": false
     },
     {
      "name": "Chimeral Wetlands",
      "name_ru": "Топи химеридов",
+     "level": 36,
      "boss": "Xyclucian, the Chimera",
-     "tips": {
-      "ru": [
-       "Убей Шйклусиана: выпадет ультиматум для Храма Хаоса (+2 очка Восхождения)"
-      ],
-      "en": [
-       "Kill Xyclucian: drops the Ultimatum for the Temple of Chaos (+2 Ascendancy points)"
-      ]
-     }
+     "boss_ru": "Шйклусиан, химера",
+     "draft": false
     },
     {
-     "name": "Temple of Chaos",
+     "name": "The Temple of Chaos",
      "name_ru": "Храм Хаоса",
+     "level": 38,
+     "draft": false
+    },
+    {
+     "name": "The Trial of Chaos",
+     "name_ru": "Испытание Хаоса",
+     "level": 38,
+     "draft": false,
      "tips": {
       "ru": [
-       "Испытание Хаоса с ультиматумом из Топей химеридов: +2 очка Восхождения"
+       "Испытание Восхождения: +2 очка Восхождения"
       ],
       "en": [
-       "Trial of Chaos with the Ultimatum from Chimeral Wetlands: +2 Ascendancy points"
+       "Ascendancy trial: +2 Ascendancy points"
       ]
      }
     },
     {
      "name": "Jiquani's Machinarium",
      "name_ru": "Машинариум Джиквани",
+     "level": 37,
      "boss": "Blackjaw, the Remnant",
+     "boss_ru": "Чёрнозев, реликт",
+     "draft": false,
      "tips": {
       "ru": [
-       "Малое Ядро душ — на алтарь перед дверью; убей Чёрнозева: +10% к сопротивлению огню"
+       "Убейте Чёрнозев, реликт: +10% к сопротивлению огню"
       ],
       "en": [
-       "Lesser Soul Core on the altar by the door; kill Blackjaw: +10% fire resistance"
+       "Kill Blackjaw, the Remnant: +10% to Fire Resistance"
       ]
      }
     },
     {
-     "name": "Jiquani's Sanctum"
+     "name": "Jiquani's Sanctum",
+     "name_ru": "Святилище Джиквани",
+     "level": 38,
+     "boss": "Zicoatl, Warden of the Core",
+     "boss_ru": "Зикоатль, Страж ядра",
+     "draft": false
     },
     {
-     "name": "The Azak Bog",
-     "name_ru": "Болото Азак",
-     "boss": "Ignagduk, the Bog Witch",
-     "tips": {
-      "ru": [
-       "Убей Игнагдук, ведьму из трясин: +30 к духу"
-      ],
-      "en": [
-       "Kill Ignagduk, the Bog Witch: +30 Spirit"
-      ]
-     }
+     "name": "The Drowned City",
+     "name_ru": "Затопленный город",
+     "level": 40,
+     "draft": false
     },
     {
-     "name": "The Matlan Waterways"
-    },
-    {
-     "name": "The Drowned City"
-    },
-    {
-     "name": "Apex of Filth"
-    },
-    {
-     "name": "Temple of Kopec"
+     "name": "Apex of Filth",
+     "name_ru": "Вершина мерзости",
+     "level": 41,
+     "boss": "The Queen of Filth",
+     "boss_ru": "Царица мерзости",
+     "draft": false
     },
     {
      "name": "The Molten Vault",
      "name_ru": "Расплавленные залы",
+     "level": 41,
      "boss": "Mektul, the Forgemaster",
-     "tips": {
-      "ru": [
-       "Убей Мектула и поговори с Освальдом: верстак для перековки (раз за лигу)"
-      ],
-      "en": [
-       "Kill Mektul, talk to Oswald: reforging bench (once per league)"
-      ]
-     }
+     "boss_ru": "Мектул, главный кузнец",
+     "draft": false
+    },
+    {
+     "name": "Temple of Kopec",
+     "name_ru": "Храм Копека",
+     "level": 42,
+     "boss": "Ketzuli, High Priest of the Sun",
+     "boss_ru": "Кетцули, старший жрец Солнца",
+     "draft": false
     },
     {
      "name": "Utzaal",
-     "name_ru": "Уцааль",
-     "tips": {
-      "ru": [
-       "Здесь тоже может упасть Жертвенное сердце (для Аггората)"
-      ],
-      "en": [
-       "A Sacrificial Heart can drop here too (for Aggorat)"
-      ]
-     }
+     "name_ru": "Утцааль",
+     "level": 43,
+     "boss": "Viper Napuatzi",
+     "boss_ru": "Гадюка Напуаци",
+     "draft": false
     },
     {
      "name": "Aggorat",
      "name_ru": "Аггорат",
+     "level": 44,
+     "draft": false,
      "tips": {
       "ru": [
-       "Бей больших монстров до Жертвенного сердца (падает и в Уцааль) — на алтарь: +2 очка пассивных умений"
+       "Принесите в жертву Sacrificial Heart на алтаре: +2 очк. пассивных умений"
       ],
       "en": [
-       "Kill big monsters for a Sacrificial Heart (also in Utzaal) — sacrifice it: +2 passive skill points"
+       "Sacrifice the Sacrificial Heart at the altar: +2 passive skill points"
       ]
      }
     },
     {
      "name": "The Black Chambers",
-     "boss": "Doryani",
-     "tips": {
-      "ru": [
-       "Босс акта — проверь сопротивления и флаконы"
-      ],
-      "en": [
-       "Act boss — check resistances and flasks"
-      ]
-     }
+     "name_ru": "Чёрные залы",
+     "level": 45,
+     "boss": "Doryani, Royal Thaumaturge, Doryani's Triumph",
+     "boss_ru": "Дориани, царский волшебник, Триумф Дориани",
+     "draft": false
     }
    ]
   },
   {
    "act": 4,
    "title": "Act 4",
-   "_comment": "названия зон акта 4 — по ранней версии, сверить с 1.0",
    "zones": [
     {
      "name": "Kingsmarch",
      "name_ru": "Кингсмарш",
-     "town": true
+     "town": true,
+     "draft": false
+    },
+    {
+     "name": "Isle of Kin",
+     "name_ru": "Остров Рода",
+     "level": 46,
+     "boss": "The Blind Beast",
+     "boss_ru": "Слепой зверь",
+     "draft": false
+    },
+    {
+     "name": "Volcanic Warrens",
+     "name_ru": "Вулканические лабиринты",
+     "level": 47,
+     "boss": "Krutog, Lord of Kin",
+     "boss_ru": "Крутог, хозяин Рода",
+     "draft": false
     },
     {
      "name": "Kedge Bay",
      "name_ru": "Кеджский залив",
-     "tips": {
-      "ru": [
-       "Заверши квест «Тёмные туманы»: +2 очка пассивных умений"
-      ],
-      "en": [
-       "Finish the Dark Mists quest: +2 passive skill points"
-      ]
-     }
+     "level": 46,
+     "draft": false
     },
     {
-     "name": "Eye of Hinekora",
-     "name_ru": "Глаз Хинекоры",
+     "name": "Journey's End",
+     "name_ru": "Конец странствия",
+     "level": 47,
+     "boss": "Omniphobia, Fear Manifest, Captain Hartlin",
+     "boss_ru": "Омнифобия, Воплощение страха, Капитан Хартлин",
+     "draft": false,
      "tips": {
       "ru": [
-       "Могила Навали: +5% к максимуму маны"
+       "Убейте Омнифобию, Воплощение страха (задание «Тёмные туманы»): +2 очк. пассивных умений"
       ],
       "en": [
-       "Navali's grave: +5% maximum Mana"
+       "Kill Omniphobia, Fear Manifest (Dark Mists quest): +2 passive skill points"
       ]
      }
     },
     {
      "name": "Whakapanu Island",
      "name_ru": "Остров Вакапану",
+     "level": 46,
+     "boss": "Great White One",
+     "boss_ru": "Великая белая туша",
+     "draft": false,
      "tips": {
       "ru": [
-       "С босса — плавник; отдай Каймане на Нгакану: бонус к защите на выбор — НЕЛЬЗЯ поменять"
+       "Убейте Великая белая туша и отдайте Shark Fin Kaimana: Выберите одно: 30% увеличение глобальной брони, уклонения и энергетического щита / +15% брони также применяется к получаемому урону от стихий, Дарует отклонение урона в размере 12% от уклонения и 12% ускорение начала перезарядки энергетического щита (выбор окончательный)"
       ],
       "en": [
-       "The boss drops a fin; give it to Kaimana on Ngakanu: defence bonus of your choice — CAN'T be changed"
+       "Kill Great White One and hand the Shark Fin to Kaimana: Choose one: 30% increased Global Armour, Evasion and Energy Shield / +15% of Armour also applies to Elemental Damage, Gain Deflection Rating equal to 12% of Evasion Rating, and 12% faster start of Energy Shield Recharge (choice is final)"
+      ]
+     }
+    },
+    {
+     "name": "Singing Caverns",
+     "name_ru": "Поющие пещеры",
+     "level": 47,
+     "boss": "Diamora, the Song of Death",
+     "boss_ru": "Диамора, Песнь смерти",
+     "draft": false
+    },
+    {
+     "name": "Eye of Hinekora",
+     "name_ru": "Глаз Хинекоры",
+     "level": 46,
+     "draft": false,
+     "tips": {
+      "ru": [
+       "Почтите память в Silent Hall: 5% увеличение максимума маны"
+      ],
+      "en": [
+       "Pay respects in the Silent Hall: 5% increased maximum Mana"
       ]
      }
     },
     {
      "name": "Halls of the Dead",
      "name_ru": "Залы мёртвых",
-     "boss": "Yama the White",
+     "level": 47,
+     "boss": "Yama The White",
+     "boss_ru": "Белый Яма",
+     "draft": false,
      "tips": {
       "ru": [
-       "Победи Белого Яму и пройди Испытание предков: +2 очка",
-       "3 испытания: атрибут ИЛИ +5% сопротивления — НЕЛЬЗЯ поменять"
+       "Пройдите Испытание Тахоа (татуировка): Выберите одно: +5 к ловкости / +5% к сопротивлению молнии (выбор окончательный)",
+       "Пройдите Испытание Тасалио (татуировка): Выберите одно: +5 к интеллекту / +5% к сопротивлению холоду (выбор окончательный)",
+       "Пройдите Испытание Нгамаху (татуировка): Выберите одно: +5 к силе / +5% к сопротивлению огню (выбор окончательный)"
       ],
       "en": [
-       "Beat Yama the White, finish the Trial of the Ancestors: +2 points",
-       "3 trials: an attribute OR +5% resistance — CAN'T be changed"
+       "Complete Tawhoa's test (tattoo): Choose one: +5 to Dexterity / +5% to Lightning Resistance (choice is final)",
+       "Complete Tasalio's test (tattoo): Choose one: +5 to Intelligence / +5% to Cold Resistance (choice is final)",
+       "Complete Ngamahu's test (tattoo): Choose one: +5 to Strength / +5% to Fire Resistance (choice is final)"
+      ]
+     }
+    },
+    {
+     "name": "Trial of the Ancestors",
+     "name_ru": "Испытание предков",
+     "level": 51,
+     "draft": false,
+     "tips": {
+      "ru": [
+       "Победите Белый Яма в предыдущей зоне, затем поговорите с Хинекорой: +2 очк. пассивных умений"
+      ],
+      "en": [
+       "Defeat Yama The White in the previous zone, then speak to Hinekora: +2 passive skill points"
       ]
      }
     },
     {
      "name": "Abandoned Prison",
      "name_ru": "Заброшенная тюрьма",
+     "level": 46,
+     "draft": false,
      "tips": {
       "ru": [
-       "Богиня правосудия: +30% восстановления маны или здоровья от флаконов (можно менять)"
+       "Получите благословение Goddess of Justice: Выберите одно: 30% увеличение восстановления здоровья от флаконов / 30% увеличение восстановления маны от флаконов (можно изменить позже)"
       ],
       "en": [
-       "Goddess of Justice: +30% Mana or Life flask recovery (changeable)"
+       "Claim the Goddess of Justice's blessing: Choose one: 30% increased Life Recovery from Flasks / 30% increased Mana Recovery from Flasks (can be changed later)"
       ]
      }
+    },
+    {
+     "name": "Solitary Confinement",
+     "name_ru": "Одиночные камеры",
+     "level": 47,
+     "boss": "The Prisoner",
+     "boss_ru": "Узник",
+     "draft": false
+    },
+    {
+     "name": "Shrike Island",
+     "name_ru": "Остров сорокопутов",
+     "level": 46,
+     "boss": "Scourge of the Skies",
+     "boss_ru": "Бич небес",
+     "draft": false
+    },
+    {
+     "name": "Arastas",
+     "name_ru": "Арастас",
+     "level": 52,
+     "boss": "Torvian, Hand of the Saviour",
+     "boss_ru": "Торвиан, Длань Спасителя",
+     "draft": false
+    },
+    {
+     "name": "The Excavation",
+     "name_ru": "Раскопки",
+     "level": 52,
+     "boss": "Benedictus, First Herald of Utopia",
+     "boss_ru": "Бенедиктус, Первый вестник утопии",
+     "draft": false
+    },
+    {
+     "name": "Isle of Decay",
+     "name_ru": "Остров Тлена",
+     "level": 53,
+     "draft": false
+    },
+    {
+     "name": "Ngakanu",
+     "name_ru": "Нгакану",
+     "level": 53,
+     "draft": false
+    },
+    {
+     "name": "Heart of the Tribe",
+     "name_ru": "Сердце племени",
+     "level": 53,
+     "boss": "Tavakai, the Chieftain",
+     "boss_ru": "Тавакаи, вождь",
+     "draft": false
+    },
+    {
+     "name": "Plunder's Point",
+     "name_ru": "Мыс грабителя",
+     "level": 53,
+     "draft": false
+    },
+    {
+     "name": "Brinerot Cove",
+     "name_ru": "Бухта Морской гнили",
+     "level": 53,
+     "draft": false
     }
    ]
   },
   {
    "act": 5,
-   "title": "Interludes",
-   "_comment": "Интерлюдии ранней версии; в 1.0 могли стать частью актов 5–6 — сверить",
+   "title": "Act 5",
    "zones": [
     {
-     "name": "Wolvenhold",
-     "name_ru": "Вольфенхолд",
-     "boss": "Oswin, the Dread Warden",
+     "name": "Oriath Harbour",
+     "name_ru": "Гавань Ориата",
+     "level": 54,
+     "boss": "Odyg, the Watch Sergeant",
+     "boss_ru": "Одиг, сержант дозора",
+     "draft": false
+    },
+    {
+     "name": "The Hideaway",
+     "name_ru": "Укрытие",
+     "town": true,
+     "draft": false,
      "tips": {
       "ru": [
-       "Начни интерлюдии отсюда. Убей Озвина: +2 очка пассивных умений"
+       "Поймайте рыбу в акте 5: +1 очк. пассивных умений"
       ],
       "en": [
-       "Start the interludes here. Kill Oswin: +2 passive skill points"
+       "Catch the fish in Act 5: +1 passive skill point"
       ]
      }
     },
     {
-     "name": "Khari Crossing",
-     "name_ru": "Кхарийский перевал",
+     "name": "Slums of Theopolis",
+     "name_ru": "Трущобы Теополиса",
+     "level": 54,
+     "boss": "Ursea, Matron of the Slumborn",
+     "boss_ru": "Урсея, матрона трущоб",
+     "draft": false
+    },
+    {
+     "name": "The Cisterns",
+     "name_ru": "Водохранилища",
+     "level": 55,
+     "boss": "The Vermin Lord",
+     "boss_ru": "Повелитель грызунов",
+     "draft": false,
      "tips": {
       "ru": [
-       "Найди вход в подземелье: +5% к максимуму здоровья",
-       "Квест «Расчистка дороги»: +2 очка пассивных умений"
+       "Устраните засор в Водохранилищах: 5% увеличение максимума здоровья"
       ],
       "en": [
-       "Find the dungeon entrance: +5% maximum Life",
-       "Clearing the Way quest: +2 passive skill points"
+       "Clear the blockage in the Cisterns: 5% increased maximum Life"
       ]
      }
     },
     {
-     "name": "Qimah",
-     "name_ru": "Кима",
+     "name": "Plaza of Patrons",
+     "name_ru": "Площадь покровителей",
+     "level": 55,
+     "boss": "The Profane Colossus",
+     "boss_ru": "Нечестивый колосс",
+     "draft": false
+    },
+    {
+     "name": "The Grand Arena",
+     "name_ru": "Великая арена",
+     "level": 56,
+     "boss": "Thrax, Cyclops of Trarthus",
+     "boss_ru": "Тракс, Циклоп Тератны",
+     "draft": false,
      "tips": {
       "ru": [
-       "Семь столпов: благословение на выбор (можно менять). Табана — +5% ко всем сопротивлениям; Алиму лучше не брать"
+       "Убейте Тракс, Циклоп Тератны (Книга специализации): +2 очк. пассивных умений"
       ],
       "en": [
-       "Seven Pillars: a blessing of your choice (changeable). Tabana — +5% all elemental resistances; skip Alima"
+       "Kill Thrax, Cyclops of Trarthus (Book of Specialisation): +2 passive skill points"
       ]
      }
     },
     {
-     "name": "Kriar Village",
-     "name_ru": "Деревня Криар",
-     "boss": "Lythara, the Wayward Spear",
+     "name": "Eternal Pantheon",
+     "name_ru": "Вечный Пантеон",
+     "level": 56,
+     "boss": "Phanos, Last Disciple of Auria",
+     "boss_ru": "Фанос, последний апостол Аурии",
+     "draft": false
+    },
+    {
+     "name": "The Hallowed Tombs",
+     "name_ru": "Освящённый погост",
+     "level": 56,
+     "boss": "Caelus, Blighted Knight",
+     "boss_ru": "Келус, погибший рыцарь",
+     "draft": false
+    },
+    {
+     "name": "Blighted Crypt",
+     "name_ru": "Заражённая крипта",
+     "level": 58,
+     "boss": "Heart of the Blight",
+     "boss_ru": "Сердце Скверны",
+     "draft": false,
      "tips": {
       "ru": [
-       "Убей Литару, Буйное копьё: +40 к духу"
+       "Исследуйте Заражённую крипту и заберите Череп с кристальной коркой: +40 к духу"
       ],
       "en": [
-       "Kill Lythara, the Wayward Spear: +40 Spirit"
+       "Explore the Blighted Crypt and take the Gemcrust Skull: +40 to Spirit"
       ]
      }
     },
     {
-     "name": "Howling Caves",
-     "name_ru": "Воющие пещеры",
+     "name": "Gardens of Cecilia",
+     "name_ru": "Сады Сесилии",
+     "level": 57,
+     "draft": false
+    },
+    {
+     "name": "Fallen Estates",
+     "name_ru": "Павшие усадьбы",
+     "level": 57,
+     "draft": false
+    },
+    {
+     "name": "Den of Pleasure",
+     "name_ru": "Притон удовольствий",
+     "level": 59,
+     "boss": "Armando, the Showman",
+     "boss_ru": "Армандо, хозяин балагана",
+     "draft": false,
      "tips": {
       "ru": [
-       "Заверши квест «Воющие ветра»: +2 очка пассивных умений",
-       "После всех интерлюдий — в Кингсмарш к Скрытному: последние +2 очка"
+       "Убейте Армандо, хозяин балагана (Книга специализации): +2 очк. пассивных умений"
       ],
       "en": [
-       "Finish the Howling Winds quest: +2 passive skill points",
-       "After all interludes — Kingsmarch, talk to the Hooded One: the last +2 points"
+       "Kill Armando, the Showman (Book of Specialisation): +2 passive skill points"
+      ]
+     }
+    },
+    {
+     "name": "Estate of the High Templar",
+     "name_ru": "Особняк Верховного жреца",
+     "level": 58,
+     "boss": "Siro, the Tortured Beast",
+     "boss_ru": "Сайро, истерзанный зверь",
+     "draft": false,
+     "tips": {
+      "ru": [
+       "Прочтите книгу в библиотеке Особняка Верховного жреца: +5% к сопротивлению хаосу"
+      ],
+      "en": [
+       "Read the book in the High Templar's estate library: +5% to Chaos Resistance"
+      ]
+     }
+    },
+    {
+     "name": "The Undercroft",
+     "name_ru": "Подполье",
+     "level": 58,
+     "draft": false
+    },
+    {
+     "name": "Cradle of the Nine",
+     "name_ru": "Колыбель Девяти",
+     "level": 59,
+     "boss": "Paulius, Protector of the Nine",
+     "boss_ru": "Паулиус, Защитник Девяти",
+     "draft": false
+    },
+    {
+     "name": "The Procession Hall",
+     "name_ru": "Шественная зала",
+     "level": 59,
+     "boss": "Nero, Pontifex of Utopia",
+     "boss_ru": "Нерон, понтифик Утопии",
+     "draft": false
+    },
+    {
+     "name": "Noble Terraces",
+     "name_ru": "Террасы знати",
+     "level": 60,
+     "boss": "Magnus, Gavel of the Saviour",
+     "boss_ru": "Магнус, Молот Спасителя",
+     "draft": false
+    },
+    {
+     "name": "Square of the Saviour",
+     "name_ru": "Сквер Спасителя",
+     "level": 60,
+     "boss": "Lumerius, the Saviour",
+     "boss_ru": "Люмерий, Спаситель",
+     "draft": false
+    }
+   ]
+  },
+  {
+   "act": 6,
+   "title": "Act 6",
+   "zones": [
+    {
+     "name": "All That Remains",
+     "name_ru": "Уцелевшее",
+     "town": true,
+     "draft": false
+    },
+    {
+     "name": "Corrupted Expanse",
+     "name_ru": "Осквернённые просторы",
+     "level": 61,
+     "draft": false
+    },
+    {
+     "name": "Asala's Dream",
+     "name_ru": "Сон Асалы",
+     "level": 61,
+     "boss": "Asala, the Divine Sekhema",
+     "boss_ru": "Асала, божественная Сехема",
+     "draft": false
+    },
+    {
+     "name": "Doryani's Dream",
+     "name_ru": "Сон Дориани",
+     "level": 61,
+     "boss": "Doryani, the Prodigium",
+     "boss_ru": "Дориани, продигий",
+     "draft": false
+    },
+    {
+     "name": "Tavakai's Dream",
+     "name_ru": "Сон Тавакаи",
+     "level": 61,
+     "boss": "Tavakai, the Ngakuramakoi",
+     "boss_ru": "Тавакаи, Нгакурамакои",
+     "draft": false
+    },
+    {
+     "name": "Oriana's Dream",
+     "name_ru": "Сон Орианы",
+     "level": 63,
+     "boss": "Oriana, the Fractured",
+     "boss_ru": "Ориана, разбитая",
+     "draft": false,
+     "tips": {
+      "ru": [
+       "Убейте Ориана, разбитая (Книга специализации): +2 очк. пассивных умений"
+      ],
+      "en": [
+       "Kill Oriana, the Fractured (Book of Specialisation): +2 passive skill points"
+      ]
+     }
+    },
+    {
+     "name": "Domain of the Beast",
+     "name_ru": "Территория Зверя",
+     "level": 64,
+     "draft": false
+    },
+    {
+     "name": "Nexus of Nightmare",
+     "name_ru": "Средоточие кошмара",
+     "level": 64,
+     "boss": "The Beast",
+     "boss_ru": "Зверь",
+     "draft": false,
+     "tips": {
+      "ru": [
+       "Убейте Зверь (Книга специализации): +2 очк. пассивных умений"
+      ],
+      "en": [
+       "Kill The Beast (Book of Specialisation): +2 passive skill points"
       ]
      }
     }

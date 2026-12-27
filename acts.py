@@ -166,7 +166,7 @@ class ActHelper:
             if msg:
                 w.insert("end", msg + "\n", "bad" if kind in ("over", "under") else "warn")
             if z and z.boss:
-                w.insert("end", t("Босс: {name}", name=z.boss) + "\n", "warn")
+                w.insert("end", t("Босс: {name}", name=z.boss_name(i18n.LANG)) + "\n", "warn")
             for tip in self.route.tips(z, i18n.LANG):
                 w.insert("end", "• " + tip + "\n")
             note = self.notes.get(self.zone_name)
@@ -176,7 +176,7 @@ class ActHelper:
                 w.insert("end", t("советы — черновик, сверяются с 1.0") + "\n", "dim")
             nxt = self.route.next_zone(z)
             if nxt:
-                w.insert("end", t("Дальше: {name}", name=nxt.name) + "\n", "ok")
+                w.insert("end", t("Дальше: {name}", name=nxt.title(i18n.LANG)) + "\n", "ok")
         if self.splits.start:
             line = "⏱ " + fmt_time(self.splits.elapsed())
             act = self.zone.act if self.zone else 0

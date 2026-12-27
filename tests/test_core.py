@@ -116,6 +116,17 @@ def test_stage_campaign_and_endgame():
     assert stage("G1_town", 15, False) is None                   # город — не меняет
     assert stage("Hideout_Ruins", 30, False) is None
 
+
+def test_route_has_all_acts_of_1_0():
+    """Маршрут 1.0: 6 актов без интерлюдий, у каждой зоны (кроме городов) — уровень; русские имена ищутся."""
+    r = Route.load(os.path.join(ROOT, "data", "route.json"))
+    assert sorted({z.act for z in r.zones}) == [1, 2, 3, 4, 5, 6]
+    assert all(z.level for z in r.zones if not z.town)
+    assert max(z.level for z in r.zones) < 65                    # кампания ниже ENDGAME_LEVEL
+    z = r.find("Nexus of Nightmare")
+    assert z.act == 6 and z.boss == "The Beast" and r.find("Средоточие кошмара") is z
+    assert z.boss_name("ru") == "Зверь" and r.find("Oriath Harbour").title("ru") == "Гавань Ориата"
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
