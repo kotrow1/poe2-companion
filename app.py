@@ -9,17 +9,14 @@ import logging
 import logging.handlers
 import os
 import sys
+import threading
 import time
 import tkinter as tk
 import webbrowser
 from tkinter import messagebox, ttk
 
-try:
-    import sv_ttk
-except ImportError:
-    sv_ttk = None
-
 import i18n
+import theme
 import updater
 from i18n import t
 from paths import APP_DIR, FROZEN, show_in_folder
@@ -77,11 +74,10 @@ class App:
         root.title(f"PoE2 Companion {updater.VERSION}")
         root.geometry("440x230")
         root.minsize(380, 170)
-        if sv_ttk:
-            sv_ttk.set_theme("dark")
+        theme.apply(root)
         self.acts = None
         self.build_main()
-        root.after(200, self.start_acts)     # после того как тема применилась (update_idletasks раньше ломал sv_ttk)
+        root.after(200, self.start_acts)
         root.after(300, self.open_stash)
         root.after(4000, lambda: self.check_update(startup=True))   # при каждом запуске
 
@@ -125,30 +121,66 @@ class App:
         w = self.stash_win
         return w if w and w.win.winfo_exists() else None
 
-    def open_settings(self):
+    SECTIONS = (("prices", "Цены"), ("stash", "Стэш"), ("rewards", "Награды экспедиции"),
+                ("acts", "Помощник по актам"), ("general", "Общие"), ("about", "О программе"))
+
+    def open_settings(self, section="prices"):
+        """Настройки как в Exiled Exchange 2: разделы слева, страница справа. Всё применяется сразу."""
         if getattr(self, "settings_win", None) and self.settings_win.winfo_exists():
             self.settings_win.lift()
             return
         win = self.settings_win = tk.Toplevel(self.root)
-        win.title(t("Настройки"))
+        win.title(t("Настройки") + " — PoE2 Companion")
         win.attributes("-topmost", True)
-        win.resizable(False, False)
-        f = ttk.Frame(win, padding=14)
-        f.pack(fill="both", expand=True)
+        win.geometry("820x500")
+        win.minsize(720, 440)
+        side = ttk.Frame(win, style="Side.TFrame", padding=(0, 10))
+        side.pack(side="left", fill="y")
+        bottom = ttk.Frame(win, padding=(16, 10))
+        bottom.pack(side="bottom", fill="x")
+        ttk.Button(bottom, text=t("Закрыть"), command=win.destroy).pack(side="right")
+        ttk.Separator(win).pack(side="bottom", fill="x")
+        content = ttk.Frame(win, padding=(22, 16))
+        content.pack(side="left", fill="both", expand=True)
 
-        ttk.Label(f, text=t("Цены"), font=("Segoe UI", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w")
-        ttk.Label(f, text=t("Обновлять цены poe.ninja")).grid(row=1, column=0, sticky="w", pady=4)
+        pages, cur = {}, tk.StringVar(value=section)
+        for key, title in self.SECTIONS:
+            pages[key] = ttk.Frame(content)
+            pages[key].columnconfigure(2, weight=1)
+
+        def show():
+            for k, p in pages.items():
+                if k == cur.get():
+                    p.pack(fill="both", expand=True)
+                else:
+                    p.pack_forget()
+        for key, title in self.SECTIONS:
+            if key == "general":
+                ttk.Separator(side).pack(fill="x", pady=8, padx=10)
+            ttk.Radiobutton(side, text=t(title), value=key, variable=cur, style="Nav.TRadiobutton",
+                            command=show, width=22).pack(fill="x")
+
+        def head(f, title, hint=""):
+            ttk.Label(f, text=t(title), style="Head.TLabel").grid(row=0, column=0, columnspan=3, sticky="w")
+            if hint:
+                ttk.Label(f, text=hint, style="Hint.TLabel", wraplength=540).grid(
+                    row=1, column=0, columnspan=3, sticky="w", pady=(2, 10))
+
+        # --- цены ---
+        f = pages["prices"]
+        head(f, "Цены", t("Цены берутся с poe.ninja и обновляются сами, без перезапуска."))
+        ttk.Label(f, text=t("Обновлять цены poe.ninja")).grid(row=2, column=0, sticky="w", pady=4)
         names = {m: t(label) for m, label in PRICE_EVERY}
         v_every = tk.StringVar(value=names.get(int(self.cfg.get("price_minutes", 60)), names[60]))
         cb = ttk.Combobox(f, textvariable=v_every, values=list(names.values()), state="readonly", width=14)
-        cb.grid(row=1, column=1, sticky="w", padx=6)
+        cb.grid(row=2, column=1, sticky="w", padx=10)
 
         def set_every(e=None):
             self.cfg["price_minutes"] = next(m for m, n in names.items() if n == v_every.get())
             save_config(self.cfg)
         cb.bind("<<ComboboxSelected>>", set_every)
-        msg = ttk.Label(f, text="", foreground=GRAY)
-        msg.grid(row=3, column=0, columnspan=3, sticky="w")
+        msg = ttk.Label(f, text="", style="Hint.TLabel")
+        msg.grid(row=4, column=0, columnspan=3, sticky="w")
 
         def refresh_now():
             w = self.stash()
@@ -157,10 +189,11 @@ class App:
                 msg.configure(text=t("Скачиваю цены… итог пересчитается сам"))
             else:
                 msg.configure(text=t("Сначала открой окно «Стэш»"))
-        ttk.Button(f, text=t("Обновить цены сейчас"), command=refresh_now).grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Button(f, text=t("Обновить цены сейчас"), command=refresh_now).grid(row=3, column=0, sticky="w", pady=8)
 
-        ttk.Label(f, text=t("Стэш"), font=("Segoe UI", 11, "bold")).grid(row=4, column=0, columnspan=3, sticky="w",
-                                                                        pady=(12, 0))
+        # --- стэш ---
+        f = pages["stash"]
+        head(f, "Стэш", t("Панель стэша программа находит сама по надписи «STASH» (любое разрешение)."))
         v_ov = tk.BooleanVar(value=self.cfg.get("stash_overlay", True))
         v_dbg = tk.BooleanVar(value=self.cfg.get("stash_debug2", False))
 
@@ -170,12 +203,11 @@ class App:
             if self.stash():
                 self.stash_win.set_debug(v_dbg.get())
         ttk.Checkbutton(f, text=t("Цены на ячейках"), variable=v_ov, command=set_flags).grid(
-            row=5, column=0, columnspan=3, sticky="w")
+            row=2, column=0, columnspan=3, sticky="w", pady=3)
         ttk.Checkbutton(f, text=t("Сохранять снимки для отладки"), variable=v_dbg, command=set_flags).grid(
-            row=6, column=0, columnspan=3, sticky="w")
-        msg2 = ttk.Label(f, text=t("Панель стэша программа находит сама по надписи «STASH» (любое разрешение)."),
-                         foreground=GRAY, wraplength=360)
-        msg2.grid(row=8, column=0, columnspan=3, sticky="w")
+            row=3, column=0, columnspan=3, sticky="w", pady=3)
+        msg2 = ttk.Label(f, text="", style="Hint.TLabel", wraplength=540)
+        msg2.grid(row=5, column=0, columnspan=3, sticky="w")
 
         def check_panel():
             w = self.stash()
@@ -183,14 +215,15 @@ class App:
                 msg2.configure(text=t("Зелёная рамка — область, которую считает программа."))
             else:
                 msg2.configure(text=t("Открой окно «Стэш» и стэш в игре, потом нажми ещё раз."))
-        ttk.Button(f, text=t("Показать найденную панель"), command=check_panel).grid(row=7, column=0, sticky="w",
-                                                                                    pady=4)
+        ttk.Button(f, text=t("Показать найденную панель"), command=check_panel).grid(row=4, column=0, sticky="w",
+                                                                                    pady=8)
 
-        ttk.Label(f, text=t("Награды экспедиции"), font=("Segoe UI", 11, "bold")).grid(
-            row=20, column=0, columnspan=3, sticky="w", pady=(12, 0))
-        msg3 = ttk.Label(f, foreground=GRAY, wraplength=360, text=t("Область выделена") if self.cfg.get(
-            "reward_region") else t("Выдели список наград один раз — дальше цены появятся справа от строк сами."))
-        msg3.grid(row=22, column=0, columnspan=3, sticky="w")
+        # --- награды экспедиции ---
+        f = pages["rewards"]
+        head(f, "Награды экспедиции", t("Выдели список наград один раз — дальше цены появятся справа от строк сами."))
+        msg3 = ttk.Label(f, style="Hint.TLabel", wraplength=540,
+                         text=t("Область выделена") if self.cfg.get("reward_region") else "")
+        msg3.grid(row=3, column=0, columnspan=3, sticky="w")
 
         def select():
             w = self.stash()
@@ -204,27 +237,84 @@ class App:
             save_config(self.cfg)
             msg3.configure(text=t("Область сброшена"))
         rr = ttk.Frame(f)
-        rr.grid(row=21, column=0, columnspan=3, sticky="w", pady=4)
+        rr.grid(row=2, column=0, columnspan=3, sticky="w", pady=8)
         ttk.Button(rr, text=t("Выделить панель наград"), command=select).pack(side="left")
         ttk.Button(rr, text=t("Сбросить"), command=clear).pack(side="left", padx=(8, 0))
 
+        # --- помощник по актам ---
+        f = pages["acts"]
         if self.acts:
-            self.acts.settings(f, 23)
-        ttk.Label(f, text=t("Программа"), font=("Segoe UI", 11, "bold")).grid(row=30, column=0, columnspan=3,
-                                                                              sticky="w", pady=(12, 0))
-        ttk.Label(f, text=t("Язык")).grid(row=31, column=0, sticky="w", pady=4)
+            self.acts.settings(f, 0)
+        else:
+            head(f, "Помощник по актам", t("Помощник по актам не запустился — пришли companion.log"))
+
+        # --- общие ---
+        f = pages["general"]
+        head(f, "Общие")
+        ttk.Label(f, text=t("Язык")).grid(row=2, column=0, sticky="w", pady=4)
         v_lang = tk.StringVar(value=i18n.LANGS[i18n.LANG])
         cl = ttk.Combobox(f, textvariable=v_lang, values=list(i18n.LANGS.values()), state="readonly", width=14)
-        cl.grid(row=31, column=1, sticky="w", padx=6)
+        cl.grid(row=2, column=1, sticky="w", padx=10)
         cl.bind("<<ComboboxSelected>>", lambda e: self.change_lang(v_lang.get()))
-        v_upd = tk.BooleanVar(value=self.cfg.get("auto_update", True))
 
-        def set_upd():
-            self.cfg["auto_update"] = v_upd.get()
-            save_config(self.cfg)
-        ttk.Checkbutton(f, text=t("Проверять обновления программы"), variable=v_upd, command=set_upd).grid(
-            row=32, column=0, columnspan=3, sticky="w")
-        ttk.Button(f, text=t("Закрыть"), command=win.destroy).grid(row=33, column=2, sticky="e", pady=(12, 0))
+        # --- о программе ---
+        self.build_about(pages["about"])
+        show()
+
+    def build_about(self, f):
+        ttk.Label(f, text="PoE2 Companion", style="Head.TLabel").grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Label(f, text=t("Версия {v} · Created by kotrow", v=updater.VERSION), style="Hint.TLabel").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(2, 12))
+        ttk.Label(f, text=t("Обновления проверяются сами: при запуске и каждые 6 часов."), style="Hint.TLabel",
+                  wraplength=540).grid(row=2, column=0, columnspan=3, sticky="w")
+        row = ttk.Frame(f)
+        row.grid(row=3, column=0, columnspan=3, sticky="w", pady=8)
+        btn = ttk.Button(row, text=t("Проверить обновления"))
+        btn.pack(side="left")
+        inst = ttk.Button(row, text="", style="Accent.TButton", command=self.install_update)
+        msg = ttk.Label(f, text="", style="Hint.TLabel", wraplength=540)
+        msg.grid(row=4, column=0, columnspan=3, sticky="w")
+        if self.upd:
+            inst.configure(text=t("Установить версию {v}", v=self.upd["version"]))
+            inst.pack(side="left", padx=(8, 0))
+
+        def done(info, err):
+            if not f.winfo_exists():
+                return
+            btn.state(["!disabled"])
+            if err:
+                msg.configure(text=t("Не удалось проверить: {e}", e=err))
+            elif updater.is_newer(info["version"]):
+                self.upd = info
+                self.show_update()
+                msg.configure(text=t("Есть новая версия {v}", v=info["version"]))
+                inst.configure(text=t("Установить версию {v}", v=info["version"]))
+                inst.pack(side="left", padx=(8, 0))
+            else:
+                msg.configure(text=t("Установлена последняя версия ({v})", v=updater.VERSION))
+
+        def check_now():
+            btn.state(["disabled"])
+            msg.configure(text=t("Проверяю…"))
+
+            def work():
+                try:
+                    info, err = updater.check(timeout=10), None
+                    LOG.info("UPDATE manual latest=%s current=%s", info["version"], updater.VERSION)
+                except updater.UpdateError as e:
+                    info, err = None, str(e)
+                    LOG.info("UPDATE manual check failed: %s", e)
+                self.root.after(0, lambda: done(info, err))
+            threading.Thread(target=work, daemon=True).start()
+        btn.configure(command=check_now)
+
+        links = ttk.Frame(f)
+        links.grid(row=5, column=0, columnspan=3, sticky="w", pady=(18, 0))
+        ttk.Button(links, text=t("Что нового"), command=lambda: webbrowser.open(updater.RELEASES_URL)).pack(
+            side="left")
+        ttk.Button(links, text=t("Сообщить об ошибке"), command=lambda: webbrowser.open(updater.ISSUES_URL)).pack(
+            side="left", padx=(8, 0))
+        ttk.Button(links, text=t("Журнал"), command=self.open_diag).pack(side="left", padx=(8, 0))
 
     def change_lang(self, label):
         code = next(c for c, n in i18n.LANGS.items() if n == label)
@@ -238,6 +328,7 @@ class App:
         if self.acts:
             self.acts.render()
         self.settings_win.destroy()
+        self.open_settings("general")
         self.open_settings()
         if self.stash():
             messagebox.showinfo("PoE2 Companion", t("Язык окна «Стэш» сменится после его повторного открытия"))
@@ -270,7 +361,7 @@ class App:
     # ======== обновления ========
     def check_update(self, startup=False):
         last = self.cfg.get("last_update_check", 0)
-        if self.cfg.get("auto_update", True) and (startup or time.time() - last > UPDATE_EVERY):
+        if startup or time.time() - last > UPDATE_EVERY:          # всегда включено (галочку убрали в 0.9.0)
             self.cfg["last_update_check"] = time.time()
             save_config(self.cfg)
             try:
@@ -324,8 +415,7 @@ def selftest():
         except Exception as e:
             out.append(f"winocr: {e}")
         root = tk.Tk()
-        if sv_ttk:
-            sv_ttk.set_theme("dark")
+        theme.apply(root)
         root.destroy()
         out.append("tk ok")
     except Exception:

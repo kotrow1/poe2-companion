@@ -21,8 +21,9 @@ Zone tips over the game (from the game log), the next zone, a run timer and your
 campaign is done and shows again for a new character. Can be turned off in Settings.
 
 ## Settings (⚙)
-Price refresh interval and “Refresh prices now”, prices on slots, debug snapshots, “Show detected panel” (a frame
-around the area the program reads), language, update checks.
+Sections on the left, like Exiled Exchange 2: **Prices**, **Stash**, **Expedition rewards**, **Act helper**,
+**General** (language), **About** (“Check for updates”, what's new, report a bug, log). Updates are checked
+automatically at start and every 6 hours.
 
 ## How it works
 The program only looks at the screen (captures of the game window), reads the game log `Client.txt` and shows its own windows. **It never presses or

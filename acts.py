@@ -276,8 +276,8 @@ class ActHelper:
     # ======== раздел в настройках ========
     def settings(self, f, row):
         """Раздел «Помощник по актам» в окне настроек; row — первая строка сетки. -> следующая свободная строка."""
-        ttk.Label(f, text=t("Помощник по актам"), font=("Segoe UI", 11, "bold")).grid(
-            row=row, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        ttk.Label(f, text=t("Помощник по актам"), style="Head.TLabel").grid(
+            row=row, column=0, columnspan=3, sticky="w", pady=(0, 8))
         v_on = tk.BooleanVar(value=self.cfg["acts"])
         v_lock = tk.BooleanVar(value=self.cfg["locked"])
 
@@ -289,26 +289,26 @@ class ActHelper:
                         variable=v_on, command=flags).grid(row=row + 1, column=0, columnspan=3, sticky="w")
         ttk.Checkbutton(f, text=t("Закрепить окно (не двигать мышью)"), variable=v_lock, command=flags).grid(
             row=row + 2, column=0, columnspan=3, sticky="w")
+        ttk.Label(f, text=t("Лог игры")).grid(row=row + 3, column=0, sticky="w", pady=(8, 0))
+        lbl = ttk.Label(f, style="Hint.TLabel", wraplength=520,
+                        text=self.tail.path if self.tail else t("не найден — укажи Client.txt в папке игры (logs)"))
+        lbl.grid(row=row + 3, column=1, columnspan=2, sticky="w", padx=10, pady=(8, 0))
         lg = ttk.Frame(f)
-        lg.grid(row=row + 3, column=0, columnspan=3, sticky="w", pady=4)
-        ttk.Label(lg, text=t("Лог игры")).pack(side="left")
-        lbl = ttk.Label(lg, foreground=GRAY, width=34,
-                        text=self.tail.path[-48:] if self.tail else t("не найден — укажи Client.txt в папке игры (logs)"))
-        lbl.pack(side="left", padx=6)
+        lg.grid(row=row + 4, column=0, columnspan=3, sticky="w", pady=(4, 8))
 
         def pick():
             self.pick_log()
             if self.tail:
-                lbl.configure(text=self.tail.path[-48:])
+                lbl.configure(text=self.tail.path)
         ttk.Button(lg, text=t("Выбрать…"), command=pick).pack(side="left")
 
         def show():
             from paths import show_in_folder
             if self.tail and self.cfg.get("log_path"):
                 show_in_folder(self.cfg["log_path"])
-        ttk.Button(lg, text=t("Показать в папке"), command=show).pack(side="left", padx=(4, 0))
+        ttk.Button(lg, text=t("Показать в папке"), command=show).pack(side="left", padx=(8, 0))
         rw = ttk.Frame(f)
-        rw.grid(row=row + 4, column=0, columnspan=3, sticky="w", pady=4)
+        rw.grid(row=row + 5, column=0, columnspan=3, sticky="w", pady=4)
         ttk.Label(rw, text=t("Прозрачность")).pack(side="left")
         v_alpha = tk.DoubleVar(value=self.cfg["alpha"])
         v_font = tk.IntVar(value=self.cfg["font"])
@@ -330,5 +330,5 @@ class ActHelper:
                 self.set_endgame(False, "button")
                 b.destroy()
             b = ttk.Button(f, text=t("Показать снова (кампания пройдена)"), command=again)
-            b.grid(row=row + 5, column=0, columnspan=3, sticky="w", pady=4)
-        return row + 6
+            b.grid(row=row + 6, column=0, columnspan=3, sticky="w", pady=4)
+        return row + 7

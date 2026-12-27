@@ -16,6 +16,7 @@
 ## Файлы
 | Файл | Что внутри |
 | --- | --- |
+| `theme.py` | Тёмная тема окон (как Exiled Exchange 2), см. «Тема» |
 | `app.py` | Главное окно (Подсчёт стэша, ⚙ Настройки, Журнал, обновление), окно настроек (`open_settings`), `--selftest` для CI; окно «Стэш» открывается при запуске |
 | `stash.py`, `stashscan.py`, `stashwatch.py`, `stashwin.py`, `hover.py`, `ocr.py`, `overlay.py` | Подсчёт стэша с экрана: цены poe.ninja, распознавание, наблюдение за вкладками, окно, подсказка при наведении, Windows OCR, подписи цен поверх панели (см. «Стэш») |
 | `updater.py`, `paths.py`, `i18n.py` | Как в poecraft: обновление из GitHub Releases (исходники — архивом, exe — файлом с SHA-256), папка программы, `t()` + словарь `EN` |
@@ -33,12 +34,20 @@
 `companion.log` рядом с программой (кнопка «Журнал» — с 0.8.3 открывает папку с выделенным файлом, `paths.show_in_folder`), до 1 МБ + `.1`: `START`, `STASH …`, `HOVER …`, `PRICES …`,
 `OVERLAY …`, `UPDATE …`.
 
-## Настройки (0.6.0)
+## Настройки (0.9.0)
+Окно как в Exiled Exchange 2 / APT: разделы слева (`App.SECTIONS`: prices, stash, rewards, acts, general, about —
+`ttk.Radiobutton` стиля `Nav.TRadiobutton`), страница справа, «Закрыть» внизу; всё применяется сразу (без
+«Сохранить/Отмена»). `open_settings(section)`; смена языка пересобирает окна и открывает «Общие».
 `config.json`: `price_minutes` (15/30/60/180/360, по умолчанию 60; `price_loop` не чаще 10 мин), `stash_overlay`,
-`stash_debug2`, `league`, `lang`, `auto_update`. «Обновить цены сейчас» — `StashWindow.price_now` (Event).
-«Показать найденную панель» — `StashWindow.show_panel`: зелёная рамка 3 с по `watcher.loc + PANEL_OFF` × k.
-Ручной калибровки области нет: панель находится по надписи «STASH» при любом разрешении; пользователь просил
-«откалибровать регион» — предложено как запасной вариант, если поиск где-то не сработает.
+`stash_debug2`, `league`, `lang`. `auto_update` больше не читается — проверка всегда (запуск + раз в 6 ч), галочку
+убрали по просьбе пользователя; «Проверить обновления» (`build_about`, поток) + «Установить версию X».
+«Обновить цены сейчас» — `StashWindow.price_now` (Event). «Показать найденную панель» — `StashWindow.show_panel`.
+Ручной калибровки области стэша нет: панель находится по надписи «STASH» при любом разрешении.
+
+## Тема (0.9.0)
+`theme.py` — своя тема на ttk `clam` в цветах Exiled Exchange 2 (BG `#1d222c`, меню `#161a22`, поля `#12161d`,
+акцент `#5ea3e8`); стили `Head.TLabel`, `Hint.TLabel`, `Accent.TButton`, `Side.TFrame`, `Nav.TRadiobutton`.
+sv-ttk убран (requirements, `--collect-data`). Новые окна — только ttk-виджеты, цвета из `theme`.
 
 ## Награды экспедиции (0.7.0)
 Панель «Runeshape Combinations» (награды Verisium Remnant) — список строк ТЕКСТОМ, читаем Windows OCR, не значками.
@@ -65,8 +74,8 @@
 - Зачёркивание (0.8.2): клик (без перетаскивания, ≤ 4 px) по строке совета -> `toggle_done`; `cfg.acts_done`
   {персонаж: ["Зона|номер совета"]}, лог `ACTS tip …`. Автоматически по логу/трекеру заданий — не сделано: нужен
   `companion.log` (строки `RAW`/`UNPARSED`) от игрока, проходящего кампанию (пользователь акты не проходит).
-- Тема (0.8.4): `ActHelper` создаётся через `root.after(200, App.start_acts)`, в `build_overlay` нет
-  `update_idletasks` — вызов до первого цикла событий ломал sv_ttk (окна светлые, 0.8.0–0.8.3).
+- `ActHelper` создаётся через `root.after(200, App.start_acts)`, в `build_overlay` нет `update_idletasks`
+  (в 0.8.0–0.8.3 это ломало тему sv_ttk — окна были светлые).
 - Журнал: `ACTS …`, `GAMELOG`, `RAW` / `UNPARSED`, `AREA`, `ZONE 'имя' -> act N #i | …` (`NOT-IN-ROUTE`), `LEVEL`,
   `SPLIT`, `NOTE`.
 - Данные маршрута (0.8.1): **1.0, 6 актов, интерлюдий нет** (заменены актами 5–6), 101 зона. Собрано с metabot.gg
