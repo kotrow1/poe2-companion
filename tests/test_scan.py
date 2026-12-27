@@ -1,0 +1,126 @@
+"""Быстрый разбор по карте вкладки, карта на диске, подписи (без Windows и сети, на синтетических значках)."""
+import os
+import sys
+import tempfile
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+import hover  # noqa: E402
+import overlay  # noqa: E402
+import stashscan  # noqa: E402
+import stashwatch  # noqa: E402
+
+SLOTS = [(30, 30), (110, 30), (190, 30), (30, 120), (110, 120), (190, 120)]
+
+
+def make_icons(d, n=4):
+    rs = np.random.RandomState(7)
+    prices = []
+    for i in range(n):
+        im = np.zeros((108, 108, 4), np.uint8)
+        im[..., :3] = cv2.resize(rs.randint(40, 255, (6, 6, 3)).astype(np.uint8), (108, 108),
+                                 interpolation=cv2.INTER_NEAREST)
+        a = np.zeros((108, 108), np.uint8)
+        cv2.circle(a, (54, 54), 50, 255, -1)
+        im[..., 3] = a
+        path = os.path.join(d, f"i{i}.png")
+        cv2.imwrite(path, im)
+        prices.append(types.SimpleNamespace(name=f"Item {i}", category="Currency", divine=1.0, id=f"item-{i}",
+                                            icon=path))
+    return prices
+
+
+def panel_with(scanner, placed):
+    """placed — {(x, y): индекс значка}; занятая ячейка — тёмно-синий фон."""
+    img = np.full((300, 300, 3), (30, 40, 50), np.uint8)
+    for (x, y), i in placed.items():
+        img[y - 4:y + 50, x - 4:x + 50] = (90, 30, 20)
+        _p, full, fm, *_ = scanner.t[i]
+        alpha = cv2.resize(cv2.imread(_p.icon, cv2.IMREAD_UNCHANGED)[..., 3], (46, 46)) > 128
+        roi = img[y:y + 46, x:x + 46]
+        roi[alpha] = full[alpha]
+    return img
+
+
+def test_verify_by_map():
+    with tempfile.TemporaryDirectory() as d:
+        sc = stashscan.Scanner(make_icons(d))
+        placed = {SLOTS[0]: 0, SLOTS[1]: 1, SLOTS[2]: 2, SLOTS[3]: 3}
+        img = panel_with(sc, placed)
+        hits = sc.scan(img)
+        got = {(h.x, h.y): h.name for h in hits if h.occupied}
+        assert len(got) == 4 and sorted(got.values()) == ["Item 0", "Item 1", "Item 2", "Item 3"], got
+        slots = [(h.x, h.y, h.name, h.margin) for h in hits]
+        fast = sc.verify(img, slots)
+        assert fast is not None and {(h.x, h.y): h.name for h in fast if h.occupied} == got
+        # в ячейке оказался другой предмет — карта не подходит, нужен полный разбор
+        swapped = panel_with(sc, {SLOTS[0]: 1, SLOTS[1]: 1, SLOTS[2]: 2, SLOTS[3]: 3})
+        assert sc.verify(swapped, slots) is None
+
+
+def test_slot_maps_roundtrip():
+    lay = np.random.RandomState(1).rand(64, 64).astype(np.float32)
+    lay -= lay.mean(); lay /= np.linalg.norm(lay)
+    other = np.random.RandomState(2).rand(64, 64).astype(np.float32)
+    other -= other.mean(); other /= np.linalg.norm(other)
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "maps.json")
+        hover.SlotMaps(p).put(lay, [(10, 20, "Divine Orb", 0.21), (60, 20, "Chaos Orb", 0.3)])
+        m = hover.SlotMaps(p)
+        assert m.get(lay) == [(10, 20, "Divine Orb", 0.21), (60, 20, "Chaos Orb", 0.3)]
+        assert m.get(other) is None
+        m.put(lay, [(10, 20, "Exalted Orb", 0.5)])                 # та же вкладка — карта заменяется
+        assert hover.SlotMaps(p).get(lay) == [(10, 20, "Exalted Orb", 0.5)]
+
+
+def test_changed_outside_slots():
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.log, w.scanner = (lambda *a: None), types.SimpleNamespace(size=46)
+    a = np.zeros((300, 300, 3), np.uint8)
+    w.panels = {"k": stashwatch.signature(a)}
+    slots = [(30, 30, "Item 0")]
+    b = a.copy()
+    b[25:40, 30:60] = 255                                          # цифры над ячейкой поменялись — это ячейка карты
+    assert not w._changed_outside("k", b, slots)
+    b[200:240, 200:240] = 255                                      # новая стопка там, где карты нет
+    assert w._changed_outside("k", b, slots)
+
+
+def test_overlay_texts():
+    assert overlay.short(0.0, 974) == ""
+    assert overlay.short(0.0179, 974) == "17 ex"
+    assert overlay.short(0.0007, 974) == "0.7 ex"
+    assert overlay.short(1.0, 974) == "1 div"
+    assert overlay.short(2.69, 974) == "2.69 div"
+    assert overlay.short(16.7, 974) == "16.7 div"
+    assert overlay.short(295, 974) == "295 div"
+    st = dict(divine=405.5, doubt=0.0, busy=False)
+    assert overlay.bar_text(st, 974).endswith("394 957 ex")
+
+
+def test_watcher_overlay_state():
+    import threading
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.pending, w.busy = threading.Lock(), {}, ""
+    w.open, w.loc, w.view_key, w.view_ok, w.cursor = True, (230, 42), "k", True, None
+    w.tabs = {"k": dict(items=[dict(name="Divine Orb", x=336, y=86, divine=295.0, doubt=False),
+                               dict(name="Rune", x=30, y=30, divine=5.0, doubt=True),
+                               dict(name="Old", x=90, y=30, divine=1.0, carried=True)])}
+    st = w.overlay()
+    assert st["divine"] == 295.0 and st["doubt"] == 5.0 and len(st["items"]) == 2 and not st["hover"]
+    ox, oy = 230 + stashwatch.PANEL_OFF[0], 42 + stashwatch.PANEL_OFF[1]
+    w.cursor = (ox + 336 + 20, oy + 86 + 20)                       # мышь над стопкой — игра показывает подсказку
+    assert w.overlay()["hover"]
+    w.view_ok = False                                              # вкладку переключают — подписи прячем
+    assert w.overlay() is None
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

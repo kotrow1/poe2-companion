@@ -14,6 +14,7 @@ import stash
 from i18n import t
 
 UI_MS = 500
+OVERLAY_MS = 100          # подписи поверх стэша — успевают за переключением вкладок
 GRAB_SEC = 0.25           # 4 кадра в секунду — смену вкладки замечаем почти сразу
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
@@ -62,7 +63,14 @@ class StashWindow:
         self.build()
         threading.Thread(target=self.fetch_leagues, daemon=True).start()
         self.start_engine()
+        self.overlay = None
+        try:
+            import overlay
+            self.overlay = overlay.Overlay(self.win, self.log)
+        except Exception as e:
+            self.log(f"OVERLAY disabled: {e}")
         self.win.after(UI_MS, self.refresh)
+        self.win.after(OVERLAY_MS, self.overlay_tick)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
     def build(self):
@@ -79,6 +87,9 @@ class StashWindow:
         self.v_debug = tk.BooleanVar(value=self.cfg.get("stash_debug", True))
         ttk.Checkbutton(top, text=t("Сохранять снимки для отладки"), variable=self.v_debug,
                         command=self.toggle_debug).pack(side="right")
+        self.v_overlay = tk.BooleanVar(value=self.cfg.get("stash_overlay", True))
+        ttk.Checkbutton(top, text=t("Цены на ячейках"), variable=self.v_overlay,
+                        command=self.toggle_overlay).pack(side="right", padx=(0, 12))
         ttk.Label(f, text=t("Открой стэш и переключай вкладки — каждая посчитается сама. Наведи мышь на стопку — "
                             "программа прочитает подсказку, исправит стопку и запомнит ячейку (✓)."),
                   foreground="#9e9e9e", wraplength=860).pack(anchor="w", pady=(6, 0))
@@ -277,8 +288,9 @@ class StashWindow:
             self.catalog = cat
             import hover
             self.learned = hover.LearnedSlots(os.path.join(self.app.app_dir, "learned_slots.json"))
+            maps = hover.SlotMaps(os.path.join(self.app.app_dir, "slot_maps.json"))
             self.watcher = stashwatch.Watcher(banner, scanner, digits, cat, log=self.log,
-                                              debug_dir=debug, learned=self.learned)
+                                              debug_dir=debug, learned=self.learned, maps=maps)
             self.cfg["league"] = league
             self.log(f"STASH engine ready: {len(scanner.t)} icons, league={league}")
         except Exception as e:
@@ -367,6 +379,26 @@ class StashWindow:
                 self.breakdown.configure(text="   ".join(f"{c}: {fmt(v, 1)} div" for c, v in top))
         self.win.after(UI_MS, self.refresh)
 
+    def overlay_tick(self):
+        if not self.running or not self.win.winfo_exists():
+            return
+        ov, w = self.overlay, self.watcher
+        if ov:
+            try:
+                if w and self.catalog and self.v_overlay.get():
+                    import overlay
+                    ov.update(w.overlay(), game_rect(), self.catalog.ex_per_div, overlay.game_foreground())
+                else:
+                    ov.hide()
+            except Exception as e:
+                self.log(f"OVERLAY error: {e}")
+                ov.hide()
+        self.win.after(OVERLAY_MS, self.overlay_tick)
+
+    def toggle_overlay(self):
+        self.cfg["stash_overlay"] = self.v_overlay.get()
+        self.app.save()
+
     def toggle_debug(self):
         self.cfg["stash_debug"] = self.v_debug.get()
         self.app.save()
@@ -395,5 +427,7 @@ class StashWindow:
 
     def close(self):
         self.running = False
+        if self.overlay:
+            self.overlay.destroy()
         self.win.destroy()
         self.app.stash_win = None

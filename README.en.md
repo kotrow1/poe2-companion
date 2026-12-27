@@ -18,8 +18,9 @@ Windows 10/11 · free · no install · self-updating
 
 ## Stash value (beta)
 The “Stash value” button: while that window is open, the program watches the screen. Open your stash and switch
-tabs — each tab is counted automatically (in the background, a few seconds): which stacks, how many, poe.ninja
-prices. It never presses anything. Beta: tab snapshots are saved to `stash_debug` for debugging (can be turned off).
+tabs — each tab is counted automatically (a few seconds the first time, then instantly): which stacks, how many,
+poe.ninja prices. Prices are shown right on the slots: each stack's value under it and the tab total under the panel
+(“Prices on slots” checkbox). It never presses anything: the labels are click-through. Beta: tab snapshots are saved to `stash_debug` for debugging (can be turned off).
 
 ## How it works
 The game itself writes to its log (`Client.txt` in the game's `logs` folder) which zone you entered, the area

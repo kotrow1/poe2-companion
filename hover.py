@@ -112,3 +112,52 @@ class LearnedSlots:
             os.replace(tmp, self.path)
         except OSError:
             pass
+
+
+class SlotMaps:
+    """Карта вкладки: где какой предмет (у специальных вкладок у каждого предмета своё место). Раскладка 16×16 ->
+    [[x, y, название]] из последнего полного разбора. По карте вкладка разбирается за доли секунды
+    (stashscan.Scanner.verify). Файл slot_maps.json рядом с программой."""
+
+    SAME = 0.9
+    LIMIT = 80
+
+    def __init__(self, path):
+        self.path = path
+        self.layouts = []
+        try:
+            with open(path, encoding="utf-8") as f:
+                for e in json.load(f):
+                    self.layouts.append({"sig": np.asarray(e["sig"], np.float32).reshape(16, 16),
+                                         "slots": [tuple(s) for s in e["slots"] if len(s) >= 3]})
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def _find(self, sig):
+        best, best_c = None, self.SAME
+        for e in self.layouts:
+            c = float((e["sig"] * sig).sum())
+            if c >= best_c:
+                best, best_c = e, c
+        return best
+
+    def get(self, lay):
+        e = self._find(small_sig(lay))
+        return list(e["slots"]) if e else None
+
+    def put(self, lay, slots):
+        sig = small_sig(lay)
+        e = self._find(sig)
+        if e is None:
+            e = {"sig": sig, "slots": []}
+            self.layouts.append(e)
+        e["slots"] = [(int(x), int(y), str(n), round(float(r[0]) if r else 1.0, 3)) for x, y, n, *r in slots]
+        self.layouts = [x for x in self.layouts if x is not e][-(self.LIMIT - 1):] + [e]   # свежие — в конце
+        try:
+            tmp = self.path + ".part"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump([{"sig": x["sig"].ravel().round(5).tolist(), "slots": x["slots"]} for x in self.layouts],
+                          f, ensure_ascii=False)
+            os.replace(tmp, self.path)
+        except OSError:
+            pass

@@ -29,6 +29,7 @@ class Hit:
     occupied: bool
     qty: int = 1
     qty_read: bool = False
+    margin: float = 1.0       # отрыв от следующего по похожести значка (другого предмета): чем больше, тем надёжнее
 
 
 def snapshot_key(img):
@@ -63,6 +64,7 @@ class Scanner:
             hm = (cv2.resize(im[..., 3], (h, h)) > 128).astype(np.uint8)
             hm[:int(h * 0.32), :int(h * 0.62)] = 0
             self.t.append((p, full, fm, half, hm))
+        self.index = {p.name: i for i, (p, *_rest) in enumerate(self.t)}
         # одинаковые картинки (тиры одной сферы) — одна группа
         self.same = {}
         seen = {}
@@ -109,23 +111,66 @@ class Scanner:
             reg = img[y0:Y + s + 6, x0:X + s + 6]
             if reg.shape[0] < s or reg.shape[1] < s:
                 continue
-            best_v, best_p, best_loc = -1, None, None
+            scores = []
             for i in near:
                 p, full, fm, _, _ = self.t[i]
                 r = np.nan_to_num(cv2.matchTemplate(reg, full, cv2.TM_CCOEFF_NORMED, mask=fm),
                                   nan=-1, posinf=-1, neginf=-1)
                 _, v, _, loc = cv2.minMaxLoc(r)
-                if v > best_v:
-                    best_v, best_p, best_loc = v, p, loc
+                scores.append((v, p, loc))
+            if not scores:
+                continue
+            best_v, best_p, best_loc = max(scores, key=lambda z: z[0])
+            same = {q.name for q in self.same.get(best_p.name, [best_p])}
+            others = [v for v, p, _ in scores if p.name not in same]
+            margin = best_v - max(others) if others else 1.0
             if best_v < self.accept:
                 continue
             X, Y = x0 + best_loc[0], y0 + best_loc[1]
             if any(abs(X - o.x) < s * 0.6 and abs(Y - o.y) < s * 0.6 for o in hits):
                 continue
-            hits.append(Hit(best_p.name, best_p.category, X, Y, s, round(best_v, 3), self._occupied(img, X, Y)))
+            hits.append(Hit(best_p.name, best_p.category, X, Y, s, round(best_v, 3), self._occupied(img, X, Y),
+                            margin=round(float(margin), 3)))
         self._drop_strangers(hits)
         self._resolve_tiers(hits)
         self._resolve_essences(hits)
+        return hits
+
+    VERIFY_EMPTY = 0.45       # блёклый значок пустой ячейки похож на свой шаблон хотя бы так
+    VERIFY_SHARE = 0.7        # столько пустых ячеек карты должно узнаться — иначе это другая вкладка
+
+    def verify(self, img, slots, pad=5):
+        """Быстрый разбор по карте вкладки (у специальных вкладок у каждого предмета своё место).
+        slots — [(x, y, название[, отрыв])] из прошлого полного разбора этой раскладки. Каждую ячейку сверяем только
+        с её значком: десятки сравнений вместо тысяч. -> [Hit] или None (не сошлось — нужен полный разбор)."""
+        s = self.size
+        hits, ghosts, ghosts_ok = [], 0, 0
+        for x, y, name, *rest in slots:
+            margin = float(rest[0]) if rest else 1.0
+            i = self.index.get(name)
+            if i is None:
+                return None
+            p, full, fm, _, _ = self.t[i]
+            x0, y0 = max(0, x - pad), max(0, y - pad)
+            reg = img[y0:y + s + pad, x0:x + s + pad]
+            if reg.shape[0] < s or reg.shape[1] < s:
+                return None
+            r = np.nan_to_num(cv2.matchTemplate(reg, full, cv2.TM_CCOEFF_NORMED, mask=fm),
+                              nan=-1, posinf=-1, neginf=-1)
+            _, v, _, loc = cv2.minMaxLoc(r)
+            X, Y = x0 + loc[0], y0 + loc[1]
+            occ = self._occupied(img, X, Y)
+            if occ and v < self.accept:
+                return None                        # в ячейке что-то другое (или карта не от этой вкладки)
+            if not occ:
+                ghosts += 1
+                if v >= self.VERIFY_EMPTY:
+                    ghosts_ok += 1
+                else:
+                    X, Y = x, y
+            hits.append(Hit(p.name, p.category, X, Y, s, round(float(v), 3), occ, margin=margin))
+        if ghosts and ghosts_ok < ghosts * self.VERIFY_SHARE:
+            return None
         return hits
 
     ESS_RE = re.compile(r"^(Lesser |Greater |Perfect )?Essence of (.+)$")

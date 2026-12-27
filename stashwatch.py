@@ -18,9 +18,12 @@ PANEL_OFF = (-215, 78, 590, 580)      # x, y, ширина, высота обл�
 TABBAR_OFF = (-220, 44, 600, 26)      # полоса закладок
 BANNER_MIN = 0.85
 DIM_MEAN = 20.0                       # средняя яркость панели ниже — экран притемнён (обычно 30+, притемнённый ~14)
-# «проверить» (в итог не входит): дорогая стопка при невысокой уверенности распознавания
-DOUBT_RULES = ((2.0, 0.72), (20.0, 0.80))   # (от стольких div, уверенность ниже)
-UNSURE_CATS = {"Essences"}            # тип по значку пока ненадёжен (похожие кристаллы) — дорогие = «проверить»
+# «проверить» (в итог не входит): дорогая стопка, а значок мало отличается от значка другого предмета.
+# Отрыв от следующего по похожести (Hit.margin) надёжнее самой похожести: у валюты, наполовину закрытой цифрами,
+# похожесть 0.67–0.8, но отрыв 0.15–0.37; у рун и эссенций (почти одинаковые значки) отрыв 0.001–0.1
+DOUBT_DIV = 2.0
+DOUBT_MARGIN = 0.1
+UNSURE_CATS = {"Essences"}            # тип эссенции — по строке (голосованием), отрыв значка тут не мерило
 STABLE_FRAMES = 2                     # столько одинаковых кадров подряд — вкладка устоялась
 PIX_DIFF = 40                         # пиксель «изменился», если яркость отличается больше
 STILL_PIX = 60                        # меньше стольких изменившихся пикселей между кадрами — картинка стоит
@@ -86,6 +89,7 @@ def layout_sig(panel):
 
 
 LAYOUT_SAME = 0.5
+OUTSIDE_PIX = 120                     # столько изменившихся пикселей вне ячеек карты — нужен полный разбор
 
 
 def signature(img):
@@ -102,9 +106,17 @@ class Watcher:
     """Принимает кадры окна игры (feed), сам решает, когда снять вкладку, и разбирает снимки в фоне.
     Результат по вкладкам — self.tabs: ключ -> dict(items, divine, time, name, hits)."""
 
-    def __init__(self, banner, scanner, digits, catalog, log=print, debug_dir=None, learned=None):
+    def __init__(self, banner, scanner, digits, catalog, log=print, debug_dir=None, learned=None, maps=None):
         self.banner, self.scanner, self.digits, self.catalog = banner, scanner, digits, catalog
         self.learned = learned          # hover.LearnedSlots: ячейки, узнанные по подсказке при наведении
+        self.maps = maps                # hover.SlotMaps: где какой предмет — быстрый разбор по карте
+        self.key_slots = {}             # ключ вкладки -> карта этого сеанса [(x, y, название)]
+        self.panels = {}                # ключ вкладки -> серый снимок последнего разбора (где изменилось)
+        self.full_done = set()          # вкладки, разобранные полностью в этом сеансе
+        self.bg = {}                    # ключ -> снимок для фоновой полной проверки (после быстрого разбора)
+        # для подписей на ячейках: что сейчас видно и совпадает ли с разобранным
+        self.loc = None                 # где надпись «STASH» в кадре
+        self.view_key, self.view_ok, self.cursor = None, False, None
         self.cur = None                 # текущая вкладка: (ключ, раскладка) — для чтения подсказки
         self.hover_last = (None, 0.0)   # (ячейка, время) последнего прочтения — не читать одно и то же
         self.cursor_prev = None
@@ -126,20 +138,27 @@ class Watcher:
     # ---------- кадры ----------
     def feed(self, frame, cursor=None):
         loc = find_banner(frame, self.banner)
+        self.cursor = cursor
         if loc is None:
             if self.open:
                 self.log("STASH closed")
-            self.open, self.prev_sig, self.stable = False, None, 0
+            self.open, self.prev_sig, self.stable, self.view_ok = False, None, 0, False
             return
         if not self.open:
             self.log(f"STASH open at banner {loc}")
-        self.open = True
+        self.open, self.loc = True, loc
         panel = crop(frame, loc, PANEL_OFF)
         if panel.shape[0] < 100 or panel.shape[1] < 100:
+            self.view_ok = False
             return
         if float(panel.mean()) < DIM_MEAN:
+            self.view_ok = False
             return                                       # экран притемнён (меню / окно поверх игры)
         sig = signature(panel)
+        over = self._over_cells(cursor, loc)
+        # подписи верны, пока панель та же, что снята последней (мышь над ячейками — там подсказка игры,
+        # она меняет картинку, но не вкладку); иначе вкладку переключили или стопки поменялись — прячем
+        self.view_ok = over or changed_pixels(sig, self.last_snap_sig) <= NEW_PIX
         if changed_pixels(sig, self.prev_sig) < STILL_PIX:
             self.stable += 1
         else:
@@ -147,11 +166,9 @@ class Watcher:
         self.prev_sig = sig
         if self.stable != STABLE_FRAMES:
             return
-        if cursor is not None:
-            px, py = cursor[0] - (loc[0] + PANEL_OFF[0]), cursor[1] - (loc[1] + PANEL_OFF[1])
-            if 0 <= px < PANEL_OFF[2] and 0 <= py < PANEL_OFF[3]:
-                self.stable = 0      # мышь над ячейками — там подсказка, она закрывает ячейки и закладки:
-                return               # не снимаем, ждём, пока мышь уйдёт (подсказку читает hover)
+        if over:
+            self.stable = 0          # мышь над ячейками — там подсказка, она закрывает ячейки и закладки:
+            return                   # не снимаем, ждём, пока мышь уйдёт (подсказку читает hover)
         if changed_pixels(sig, self.last_snap_sig) <= NEW_PIX:
             return                                       # та же картинка, что уже снята
         self.last_snap_sig = sig
@@ -159,11 +176,13 @@ class Watcher:
         if not key:
             # подсвеченной закладки не видно — экран притемнён (меню, окно поверх игры): такой кадр не считаем
             self.log("STASH skip: active tab not visible (screen dimmed or covered)")
+            self.view_ok = False
             return
         lay = layout_sig(panel)
         key = self._known_tab(key, tab, lay)
         snap = stashscan.snapshot_key(panel)
         with self.lock:
+            self.view_key, self.view_ok = key, True
             if self.done_keys.get(key) == snap:
                 return
             first = key not in self.pending
@@ -172,6 +191,34 @@ class Watcher:
         if first:
             self.q.put(key)
         self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
+
+    @staticmethod
+    def _over_cells(cursor, loc):
+        if cursor is None:
+            return False
+        px, py = cursor[0] - (loc[0] + PANEL_OFF[0]), cursor[1] - (loc[1] + PANEL_OFF[1])
+        return 0 <= px < PANEL_OFF[2] and 0 <= py < PANEL_OFF[3]
+
+    def overlay(self):
+        """Для подписей поверх игры: None (прятать) или dict(loc, items, divine, doubt, busy, hover).
+        loc — надпись «STASH» в кадре; x, y стопок — от левого верхнего угла панели ячеек (PANEL_OFF)."""
+        with self.lock:
+            key = self.view_key
+            tab = self.tabs.get(key) if key else None
+            if not self.open or not self.view_ok or self.loc is None:
+                return None
+            busy = key in self.pending or self.busy == key
+            if tab is None:
+                return dict(loc=self.loc, items=[], divine=0.0, doubt=0.0, busy=True, hover=False)
+            items = [dict(i) for i in tab["items"] if not i.get("carried")]
+        hov = False
+        if self.cursor is not None and self._over_cells(self.cursor, self.loc):
+            px = self.cursor[0] - (self.loc[0] + PANEL_OFF[0])
+            py = self.cursor[1] - (self.loc[1] + PANEL_OFF[1])
+            hov = any(i["x"] - 4 <= px <= i["x"] + 50 and i["y"] - 4 <= py <= i["y"] + 50 for i in items)
+        return dict(loc=self.loc, items=items, busy=busy, hover=hov,
+                    divine=sum(i["divine"] for i in items if not i.get("doubt")),
+                    doubt=sum(i["divine"] for i in items if i.get("doubt")))
 
     def _known_tab(self, key, tab, lay):
         """Та же вкладка: похожая закладка (сдвиг на пиксель, подсветка не мешают) И та же раскладка панели.
@@ -195,7 +242,11 @@ class Watcher:
     # ---------- фоновый разбор ----------
     def _work(self):
         while True:
-            key = self.q.get()
+            try:
+                key = self.q.get(timeout=0.5)
+            except queue.Empty:
+                self._background()                       # очередь пуста — полная проверка быстрых разборов
+                continue
             with self.lock:
                 item = self.pending.pop(key, None)
             if item is None:
@@ -204,14 +255,83 @@ class Watcher:
             self.busy = key
             t0 = time.time()
             try:
-                hits = self.scanner.scan(panel)
+                hits, mode = None, "full"
+                slots = self.key_slots.get(key) or (self.maps.get(lay) if self.maps else None)
+                if slots and not self._changed_outside(key, panel, slots):
+                    hits = self.scanner.verify(panel, slots)
+                    if hits is not None:
+                        mode = "fast"
+                        if key not in self.full_done:
+                            with self.lock:
+                                self.bg[key] = (panel, snap, lay)   # разок за сеанс — полный разбор в фоне
+                    else:
+                        self.log(f"STASH tab={key}: map does not fit — full scan")
+                if hits is None:
+                    hits = self.scanner.scan(panel)
+                    self._remember(key, lay, hits)
+                self.panels[key] = signature(panel)
                 self._apply_learned(lay, hits)
                 self.digits(panel, hits)
-                self.result(key, snap, panel, hits, time.time() - t0)
+                self.result(key, snap, panel, hits, time.time() - t0, mode)
             except Exception as e:
                 import traceback
                 self.log(f"STASH scan error tab={key}: {e}\n{traceback.format_exc()}")
             self.busy = ""
+
+    def _remember(self, key, lay, hits):
+        slots = [(h.x, h.y, h.name, h.margin) for h in hits]
+        self.key_slots[key] = slots
+        self.full_done.add(key)
+        if self.maps and slots:
+            self.maps.put(lay, slots)
+
+    def _background(self):
+        """Быстрый разбор видит только ячейки карты. Раз за сеанс вкладку всё равно разбираем полностью (в фоне,
+        когда нет срочного): вдруг предмет лежит там, где раньше не было и блёклого значка."""
+        with self.lock:
+            if not self.bg:
+                return
+            key, (panel, snap, lay) = self.bg.popitem()
+        if key in self.full_done:
+            return
+        self.busy = key
+        t0 = time.time()
+        try:
+            hits = self.scanner.scan(panel)
+            self._remember(key, lay, hits)
+            with self.lock:
+                fast = self.tabs.get(key)
+                current = self.done_keys.get(key) == snap and key not in self.pending
+            self._apply_learned(lay, hits)
+            self.digits(panel, hits)
+            got = sorted((h.name, h.qty) for h in hits if h.occupied)
+            had = sorted((i["name"], i["qty"]) for i in (fast["items"] if fast else []) if not i.get("carried"))
+            if got != had and current:
+                self.log(f"STASH check tab={key}: full scan differs from fast — taking full")
+                self.result(key, snap, panel, hits, time.time() - t0, "check")
+            else:
+                self.log(f"STASH check tab={key}: full scan agrees ({time.time() - t0:.1f}s)")
+        except Exception as e:
+            self.log(f"STASH check error tab={key}: {e}")
+        self.busy = ""
+
+    def _changed_outside(self, key, panel, slots):
+        """Изменилось ли что-то вне ячеек карты (с прошлого разбора этой вкладки) — тогда нужен полный разбор."""
+        prev = self.panels.get(key)
+        if prev is None:
+            return False
+        sig = signature(panel)
+        if prev.shape != sig.shape:
+            return True
+        diff = (cv2.absdiff(prev, sig) > PIX_DIFF).astype(np.uint8)
+        s = self.scanner.size
+        for x, y, *_ in slots:
+            diff[max(0, y - 16):y + s + 6, max(0, x - 12):x + s + 6] = 0     # значок и цифры над ним
+        n = int(diff.sum())
+        if n > OUTSIDE_PIX:
+            self.log(f"STASH tab={key}: {n} px changed outside known slots — full scan")
+            return True
+        return False
 
     def _apply_learned(self, lay, hits):
         """Ячейки, уже прочитанные по подсказке, — точно: название из памяти, а не по значку.
@@ -303,7 +423,7 @@ class Watcher:
             tab["content"] = sorted((i["name"], i["qty"]) for i in tab["items"])
             self.version += 1
 
-    def result(self, key, snap, panel, hits, sec):
+    def result(self, key, snap, panel, hits, sec, mode="full"):
         occ = [h for h in hits if h.occupied]
         rate = self.catalog.ex_per_div
         items, div = [], 0.0
@@ -311,11 +431,11 @@ class Watcher:
             p = self.catalog.price(h.name)
             value = p.divine * h.qty if p else 0.0
             div += value
-            doubt = bool(p) and (any(value >= v and h.score < sc for v, sc in DOUBT_RULES)
-                                 or (h.category in UNSURE_CATS and value >= 2.0))
+            doubt = bool(p) and value >= DOUBT_DIV and (h.margin < DOUBT_MARGIN or h.category in UNSURE_CATS)
             if h.score >= 0.99:
                 doubt = False                                # ячейка (или её строка эссенций) узнана по подсказке
             items.append(dict(name=h.name, category=h.category, qty=h.qty, qty_read=h.qty_read, score=h.score,
+                              margin=h.margin,
                               x=h.x, y=h.y, each=p.divine if p else 0.0, divine=round(value, 5), priced=bool(p),
                               doubt=doubt))
         cats = {}
@@ -351,10 +471,10 @@ class Watcher:
                                   content=content, no=self.tab_no[key])
             self.version += 1
             self.done_keys[key] = snap
-        self.log(f"STASH scan tab={key} ({name}) {sec:.1f}s: {len(occ)} stacks, {len(hits) - len(occ)} empty, "
+        self.log(f"STASH scan tab={key} ({name}) {mode} {sec:.2f}s: {len(occ)} stacks, {len(hits) - len(occ)} empty, "
                  f"{div:.3f} div = {div * rate:.0f} ex")
         for it in items:
-            self.log(f"  {it['x']:4d},{it['y']:4d} s={it['score']:.2f} {it['qty']:6d}{'' if it['qty_read'] else '?'} x "
+            self.log(f"  {it['x']:4d},{it['y']:4d} s={it['score']:.2f} m={it.get('margin', 1.0):.2f} {it['qty']:6d}{'' if it['qty_read'] else '?'} x "
                      f"{it['name']} = {it['divine'] * rate:.1f} ex" + ("" if it["priced"] else "  NO PRICE")
                      + ("  DOUBT" if it.get("doubt") else "") + ("  (prev)" if it.get("carried") else ""))
         if self.debug_dir:
