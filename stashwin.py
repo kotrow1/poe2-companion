@@ -48,6 +48,21 @@ def ui_scale(h):
     return 1.0 if abs(sc - 1.0) < 0.01 else sc
 
 
+def trim_debug(path, keep=None):
+    """Старые отладочные снимки — прочь (раньше копилось до 200 файлов, архив не отправить)."""
+    import stashwatch
+    keep = stashwatch.DEBUG_KEEP if keep is None else keep
+    try:
+        files = sorted(f for f in os.listdir(path) if os.path.isfile(os.path.join(path, f)))
+    except OSError:
+        return
+    for f in files[:-keep] if keep else files:
+        try:
+            os.remove(os.path.join(path, f))
+        except OSError:
+            pass
+
+
 def cursor_in(rect):
     """Курсор мыши относительно клиентской области окна игры (только читаем положение)."""
     try:
@@ -93,7 +108,7 @@ class StashWindow:
         self.cb_league = ttk.Combobox(top, textvariable=self.v_league, state="readonly", width=28)
         self.cb_league.pack(side="left", padx=6)
         self.cb_league.bind("<<ComboboxSelected>>", lambda e: self.change_league())
-        self.v_debug = tk.BooleanVar(value=self.cfg.get("stash_debug", True))
+        self.v_debug = tk.BooleanVar(value=self.cfg.get("stash_debug2", False))
         ttk.Checkbutton(top, text=t("Сохранять снимки для отладки"), variable=self.v_debug,
                         command=self.toggle_debug).pack(side="right")
         self.v_overlay = tk.BooleanVar(value=self.cfg.get("stash_overlay", True))
@@ -267,6 +282,7 @@ class StashWindow:
         self.tree.delete(*self.tree.get_children())
         self.rows = []
         debug = self.debug_dir if self.v_debug.get() else None   # поля окна читаем здесь: из потока нельзя
+        trim_debug(self.debug_dir)
         threading.Thread(target=self.init_engine, args=(league, debug, self.gen), daemon=True).start()
 
     def change_league(self):
@@ -427,7 +443,7 @@ class StashWindow:
         self.app.save()
 
     def toggle_debug(self):
-        self.cfg["stash_debug"] = self.v_debug.get()
+        self.cfg["stash_debug2"] = self.v_debug.get()
         self.app.save()
         if self.watcher:
             self.watcher.debug_dir = self.debug_dir if self.v_debug.get() else None

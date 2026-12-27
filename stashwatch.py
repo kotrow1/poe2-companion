@@ -89,6 +89,8 @@ def layout_sig(panel):
 
 
 LAYOUT_SAME = 0.5
+DEBUG_KEEP = 60                       # файлов в stash_debug/ (≈ 12 последних снимков)
+HOVER_TRIES = 6                       # попыток прочитать подсказку над одной ячейкой подряд (через 0.6 с)
 OUTSIDE_PIX = 120                     # столько изменившихся пикселей вне ячеек карты — нужен полный разбор
 
 
@@ -449,9 +451,15 @@ class Watcher:
             # вкладки (столбцы и строки других ячеек), иначе — квадрат вокруг курсора
             sx, sy = self._grid_slot(key, px, py)
         slot = (key, sx, sy)
-        if self.hover_last[0] == slot and time.time() - self.hover_last[1] < 8:
+        now = time.time()
+        last_slot, last_t = self.hover_last[:2]
+        fails = self.hover_last[2] if len(self.hover_last) > 2 and last_slot == slot else 0
+        # прочитали — не перечитываем 8 с; не вышло (подсказка ещё не появилась, мигнула) — повтор через 0.6 с, до 6 раз
+        wait = 8 if fails == 0 or fails >= HOVER_TRIES else 0.6
+        if last_slot == slot and now - last_t < wait:
             return
-        self.hover_last = (slot, time.time())
+        if last_slot != slot or (fails >= HOVER_TRIES and now - last_t >= 8):
+            fails = 0
         if full is None or k == 1.0:
             full, k = frame, 1.0
         cx, cy = round(cursor[0] * k), round(cursor[1] * k)          # подсказку читаем с полного кадра — текст чётче
@@ -465,8 +473,16 @@ class Watcher:
             return
         import hover as hv
         name, qty = hv.parse_tooltip(lines, [p.name for p in self.catalog.by_name.values()])
+        self.hover_last = (slot, time.time(), 0 if (name and qty) else fails + 1)
+        if not (name and qty) and fails + 1 == HOVER_TRIES and self.debug_dir:
+            try:                                             # все попытки не удались — кадр подсказки для разбора
+                os.makedirs(self.debug_dir, exist_ok=True)
+                stashscan.imwrite(os.path.join(self.debug_dir, time.strftime("%Y%m%d-%H%M%S")
+                                               + f"_hover_{sx}_{sy}.png"), region)
+            except Exception:
+                pass
         was = f"{item['qty']} x {item['name']}" if item else "not recognized"
-        self.log(f"HOVER slot {sx},{sy} tab={key}: read {name!r} qty={qty} (was {was})"
+        self.log(f"HOVER slot {sx},{sy} tab={key} try {fails + 1}: read {name!r} qty={qty} (was {was})"
                  + ("" if name else f" | lines: {' / '.join(lines[:8])[:200]}"))
         if not name:
             return
@@ -598,7 +614,7 @@ class Watcher:
                            "all": [dict(name=h.name, x=h.x, y=h.y, score=h.score, occupied=h.occupied) for h in hits]},
                           f, ensure_ascii=False, indent=1)
             files = sorted(os.listdir(self.debug_dir))
-            for old in files[:-200]:                       # не больше ~50 снимков (по 4 файла)
+            for old in files[:-DEBUG_KEEP]:
                 os.remove(os.path.join(self.debug_dir, old))
         except OSError as e:
             self.log(f"STASH debug save failed: {e}")

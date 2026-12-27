@@ -123,6 +123,36 @@ def test_hover_ignores_empty_slot_and_stale_tooltip():
         assert len(items) == 1 and items[0]["name"] == "Armourer's Scrap" and items[0]["qty"] == 10
         assert w.learned.lookup(lay, 463, 167) is None and w.learned.lookup(lay, 412, 394) is None
 
+
+def test_hover_retries_when_tooltip_late():
+    """Подсказка появляется не сразу: неудачное чтение повторяется через 0.6 с, а не через 8 с."""
+    import threading
+    price = lambda n: types.SimpleNamespace(name=n, category="Essences", divine=1.0)
+    cat = types.SimpleNamespace(price=price, by_name={n: price(n) for n in NAMES}, ex_per_div=100)
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.log, w.catalog, w.version, w.debug_dir = threading.Lock(), (lambda *a: None), cat, 0, None
+    lay = np.random.RandomState(7).rand(64, 64).astype(np.float32)
+    lay -= lay.mean(); lay /= np.linalg.norm(lay)
+    with tempfile.TemporaryDirectory() as d:
+        w.learned = hover.LearnedSlots(os.path.join(d, "l.json"))
+        w.open, w.cur, w.hover_last, w.cursor_prev = True, ("k", lay), (None, 0.0), None
+        w.tabs = {"k": dict(items=[dict(name="Essence of Abrasion", category="Essences", qty=1, x=78, y=296,
+                                        divine=1.0, each=1.0, priced=True, doubt=True)], divine=1.0)}
+        w.banner = None
+        stashwatch.find_banner = lambda frame, banner: (230, 42)
+        frame = np.zeros((1009, 1920, 3), np.uint8)
+        cur = (230 - 215 + 78 + 20, 42 + 78 + 296 + 20)
+        reads = [["STASH"], ["Essence of Sorcery", "Stack Size: 4/10"]]
+        ocr = lambda img: reads.pop(0)
+        w.hover(frame, cur, ocr)
+        w.hover(frame, cur, ocr)                  # подсказки ещё нет
+        assert w.tabs["k"]["items"][0]["qty"] == 1 and len(reads) == 1
+        w.hover(frame, cur, ocr)                  # сразу — не повторяем
+        assert len(reads) == 1
+        w.hover_last = (w.hover_last[0], w.hover_last[1] - 0.7, w.hover_last[2])
+        w.hover(frame, cur, ocr)                  # через 0.6 с — повтор
+        assert w.tabs["k"]["items"][0]["qty"] == 4 and not reads
+
 def test_learned_essence_sets_row():
     import stashscan
     names = ["Lesser Essence of Haste", "Essence of Haste", "Greater Essence of Haste", "Essence of Sorcery",
