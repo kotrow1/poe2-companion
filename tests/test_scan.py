@@ -165,6 +165,42 @@ def test_reprice_updates_tabs():
     w.reprice()
     assert abs(w.tabs["k"]["divine"] - 12.0) < 1e-9 and w.version == 1
 
+def test_tab_without_stacks_is_not_counted():
+    """Вкладка без стопок (вейстоуны, таблички): разбираем один раз, дальше не считаем и не разбираем заново."""
+    import time
+    with tempfile.TemporaryDirectory() as d:
+        icons = make_icons(d)
+        sc = stashscan.Scanner(icons)
+        calls = []
+        real = sc.scan
+        sc.scan = lambda img: calls.append(1) or real(img)
+        price = lambda n: next((p for p in icons if p.name == n), None)
+        cat = types.SimpleNamespace(price=price, ex_per_div=100)
+        maps = hover.SlotMaps(os.path.join(d, "maps.json"))
+        logs = []
+        w = stashwatch.Watcher(None, sc, lambda *a: None, cat, log=logs.append, maps=maps)
+        img = np.full((300, 300, 3), (60, 60, 60), np.uint8)
+        cv2.rectangle(img, (20, 20), (280, 280), (200, 200, 200), 3)     # что-то, но не стопки
+        lay = stashwatch.layout_sig(img)
+
+        def run(key):
+            with w.lock:
+                w.pending[key] = (img, "snap", 0.0, lay, None, 1.0)
+            w.q.put(key)
+            for _ in range(200):
+                time.sleep(0.02)
+                if w.q.empty() and not w.busy and key in w.tabs:
+                    return
+        run("k1")
+        assert len(calls) == 1 and w.tabs["k1"]["skip"] and not w.tabs["k1"]["items"]
+        run("k1")                                    # повторный заход — без разбора
+        run("k2")                                    # тот же вид под другим ключом (новый сеанс) — по карте
+        assert len(calls) == 1, calls
+        w.view_key, w.view_ok, w.open, w.loc = "k1", True, True, (0, 0)
+        assert w.overlay() is None
+        assert any("not counted" in m for m in logs)
+
+
 def test_imread_imwrite_non_ascii_path():
     """Папка пользователя с кириллицей: cv2.imread/imwrite на Windows её не открывают — свои imread/imwrite."""
     import tempfile

@@ -198,6 +198,10 @@ class StashWindow:
             tabs = sorted(w.tabs.items(), key=lambda kv: kv[1]["no"])
         rate = self.catalog.ex_per_div
         for key, tab in tabs:
+            if tab.get("skip"):
+                if key in self.tab_vars:
+                    self.tab_vars.pop(key)[1].destroy()
+                continue
             sure = sum(i["divine"] for i in tab["items"] if not i.get("doubt"))
             text = f"{tab['no']}. {tab['name']} · {fmt(sure, 1)} div"
             if key not in self.tab_vars:

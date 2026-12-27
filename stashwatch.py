@@ -223,6 +223,8 @@ class Watcher:
             busy = key in self.pending or self.busy == key
             if tab is None:
                 return dict(loc=self.loc, items=[], divine=0.0, doubt=0.0, busy=True, hover=False)
+            if tab.get("skip"):
+                return None                              # вкладку не считаем — подписей нет
             items = [dict(i) for i in tab["items"] if not i.get("carried")]
         hov = False
         if self.cursor is not None and self._over_cells(self.cursor, self.loc):
@@ -278,7 +280,15 @@ class Watcher:
             t0 = time.time()
             try:
                 hits, mode = None, "full"
-                slots = self.key_slots.get(key) or (self.maps.get(lay) if self.maps else None)
+                slots = self.key_slots.get(key)
+                if slots is None and self.maps:
+                    slots = self.maps.get(lay)
+                if slots == [] and not self._changed_outside(key, panel, []):
+                    # вкладка без стопок валюты (вейстоуны, таблички, обычная вкладка): не считаем и не разбираем
+                    # заново при каждом заходе — только если на ней что-то заметно поменялось
+                    self.panels[key] = signature(panel)
+                    self.result(key, snap, panel, [], time.time() - t0, "skip")
+                    continue
                 if slots:
                     # что-то изменилось вне ячеек карты (новая стопка на пустом месте? или просто оверлей Discord,
                     # анимация фона) — всё равно сразу показываем сверку по карте, а полный разбор — в фоне
@@ -304,13 +314,17 @@ class Watcher:
             except Exception as e:
                 import traceback
                 self.log(f"STASH scan error tab={key}: {e}\n{traceback.format_exc()}")
-            self.busy = ""
+            finally:
+                self.busy = ""
 
     def _remember(self, key, lay, hits):
-        slots = [(h.x, h.y, h.name, h.margin) for h in hits]
+        # ни одной занятой ячейки — это не вкладка стопок (вейстоуны, таблички и т.п.): пустая карта = «не считаем»
+        slots = [(h.x, h.y, h.name, h.margin) for h in hits] if any(h.occupied for h in hits) else []
+        if not slots:
+            self.log(f"STASH tab={key}: no stacks found — tab is not counted")
         self.key_slots[key] = slots
         self.full_done.add(key)
-        if self.maps and slots:
+        if self.maps is not None:
             self.maps.put(lay, slots)
 
     def _background(self):
@@ -442,8 +456,8 @@ class Watcher:
             tab = self.tabs.get(key)
             item = next((i for i in (tab["items"] if tab else [])
                          if i["x"] - 4 <= px <= i["x"] + 50 and i["y"] - 4 <= py <= i["y"] + 50), None)
-        if tab is None:
-            return
+        if tab is None or tab.get("skip"):
+            return                                       # вкладку не считаем — и подсказку не читаем
         if item:
             sx, sy = item["x"], item["y"]
         else:
@@ -547,8 +561,9 @@ class Watcher:
         for h in occ:
             cats[h.category] = cats.get(h.category, 0) + 1
         name = max(cats, key=cats.get) if cats else "—"
+        skip = not occ and self.key_slots.get(key) == []       # вкладка не считается (см. _remember)
         with self.lock:
-            old = self.tabs.get(key)
+            old = None if skip else self.tabs.get(key)
             if old:
                 # ячейка прежней стопки: видна пустой — стопку потратили; не видна вовсе — закрыта (подсказка под
                 # мышью, окно) — тогда берём прежнее значение этой стопки
@@ -571,9 +586,10 @@ class Watcher:
                 if other != key and content and tab.get("content") == content:
                     del self.tabs[other]
                     self.log(f"STASH tab {other} has the same content as {key} — merged")
-            self.tab_no.setdefault(key, len(self.tab_no) + 1)
+            if not skip:
+                self.tab_no.setdefault(key, len(self.tab_no) + 1)
             self.tabs[key] = dict(items=items, divine=div, time=time.time(), name=name, empty=len(hits) - len(occ),
-                                  content=content, no=self.tab_no[key])
+                                  content=content, no=self.tab_no.get(key, 0), skip=skip)
             self.version += 1
             self.done_keys[key] = snap
         self.log(f"STASH scan tab={key} ({name}) {mode} {sec:.2f}s: {len(occ)} stacks, {len(hits) - len(occ)} empty, "
