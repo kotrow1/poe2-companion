@@ -107,7 +107,6 @@ class ActHelper:
             w.bind("<ButtonPress-1>", self.drag_start)
             w.bind("<B1-Motion>", self.drag_move)
             w.bind("<ButtonRelease-1>", self.drag_end)
-        ov.update_idletasks()
         x = self.cfg["x"] if self.cfg["x"] is not None else ov.winfo_screenwidth() - 520
         ov.geometry(f"+{int(x)}+{int(self.cfg['y'])}")
         if not self.visible():

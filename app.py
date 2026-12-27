@@ -80,14 +80,8 @@ class App:
         if sv_ttk:
             sv_ttk.set_theme("dark")
         self.acts = None
-        try:
-            from acts import ActHelper
-            self.acts = ActHelper(root, cfg, lambda: save_config(cfg))
-        except Exception:
-            import traceback
-            LOG.error("ERROR acts %s", traceback.format_exc())
         self.build_main()
-        self.show_acts_state()
+        root.after(200, self.start_acts)     # после того как тема применилась (update_idletasks раньше ломал sv_ttk)
         root.after(300, self.open_stash)
         root.after(4000, lambda: self.check_update(startup=True))   # при каждом запуске
 
@@ -112,6 +106,15 @@ class App:
                                cursor="hand2")
         self.about.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
         self.about.bind("<Button-1>", lambda e: webbrowser.open(updater.RELEASES_URL))
+
+    def start_acts(self):
+        try:
+            from acts import ActHelper
+            self.acts = ActHelper(self.root, self.cfg, lambda: save_config(self.cfg))
+        except Exception:
+            import traceback
+            LOG.error("ERROR acts %s", traceback.format_exc())
+        self.show_acts_state()
 
     def show_acts_state(self):
         if self.acts and self.acts_lbl.winfo_exists():
