@@ -13,6 +13,7 @@ TEXT = "#e3e6eb"
 DIM = "#98a0ad"
 ACCENT = "#5ea3e8"
 RED = "#f07178"
+GREEN = "#7bd88f"
 GOLD = "#e8c170"        # ценности (как цвет валюты в игре)
 ROW_ALT = "#171c25"     # чередование строк таблицы
 FONT = ("Segoe UI", 10)
@@ -90,5 +91,10 @@ def apply(root):
     s.configure("Side.TCheckbutton", background=SIDE, foreground=TEXT, focuscolor=SIDE)
     s.map("Side.TCheckbutton", background=[("active", HOVER)])
     s.configure("Stash.Treeview", rowheight=30, font=("Segoe UI", 10))
+    s.layout("Seg.TRadiobutton", [("Radiobutton.padding", {"sticky": "nswe", "children": [
+        ("Radiobutton.label", {"sticky": "nswe"})]})])
+    s.configure("Seg.TRadiobutton", background=FIELD, foreground=DIM, padding=(10, 3), font=("Segoe UI", 9))
+    s.map("Seg.TRadiobutton", background=[("selected", SEL), ("active", HOVER)],
+          foreground=[("selected", TEXT), ("active", TEXT)])
     root.configure(background=BG)
     return s

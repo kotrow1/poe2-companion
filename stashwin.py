@@ -11,12 +11,26 @@ import tkinter as tk
 from tkinter import ttk
 
 import stash
+import stashstore
 from i18n import t
 
 UI_MS = 500
 OVERLAY_MS = 100          # подписи поверх стэша — успевают за переключением вкладок
 GRAB_SEC = 0.25           # 4 кадра в секунду — смену вкладки замечаем почти сразу
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+
+
+def ago(ts):
+    """«5 мин назад» / «3 ч назад» / «2 дн назад»."""
+    sec = max(0, time.time() - ts)
+    if sec < 3600:
+        return t("{n} мин назад", n=int(sec // 60))
+    if sec < 86400:
+        return t("{n} ч назад", n=int(sec // 3600))
+    return t("{n} дн назад", n=int(sec // 86400))
+
+
+SAVE_SEC = 15                    # снимок вкладок на диск не чаще (и при закрытии окна)
 
 
 def fmt(v, digits=1):
@@ -103,8 +117,8 @@ class StashWindow:
     def build(self):
         """Окно в духе WealthyExile: карточки итогов сверху, слева вкладки и категории, справа таблица со значками."""
         import theme
-        self.win.geometry("1060x700")
-        self.win.minsize(860, 560)
+        self.win.geometry("1060x820")
+        self.win.minsize(860, 640)
         f = ttk.Frame(self.win, padding=(12, 10))
         f.pack(fill="both", expand=True)
         top = ttk.Frame(f)
@@ -146,9 +160,35 @@ class StashWindow:
         self.card_time = ttk.Label(c, text="", style="CardHint.TLabel")
         self.card_time.pack(anchor="w")
 
+        graph = ttk.Frame(f, style="Card.TFrame", padding=(12, 8))
+        graph.pack(fill="x", pady=(0, 10))
+        side_g = ttk.Frame(graph, style="Card.TFrame")
+        side_g.pack(side="right", fill="y", padx=(12, 0))
+        self.v_period = tk.StringVar(value=self.cfg.get("stash_period", "1d"))
+
+        def set_period():
+            self.cfg["stash_period"] = self.v_period.get()
+            self.draw_chart()
+        per = ttk.Frame(side_g, style="Card.TFrame")
+        per.pack(anchor="e")
+        for key, label in (("1d", "24 ч"), ("7d", "7 дней"), ("30d", "30 дней")):
+            ttk.Radiobutton(per, text=t(label), value=key, variable=self.v_period, command=set_period,
+                            style="Seg.TRadiobutton").pack(side="left", padx=(4, 0))
+        nums = ttk.Frame(side_g, style="Card.TFrame")
+        nums.pack(anchor="e", pady=(8, 0))
+        for r, (label, attr, color) in enumerate((("Прибыль", "ch_gain", theme.GREEN), ("Убыль", "ch_loss", theme.RED),
+                                                   ("Итог за период", "ch_net", theme.TEXT))):
+            ttk.Label(nums, text=t(label), style="CardHint.TLabel").grid(row=r, column=0, sticky="w", padx=(0, 12))
+            lb = ttk.Label(nums, text="—", style="Card.TLabel", foreground=color, font=("Segoe UI", 11, "bold"))
+            lb.grid(row=r, column=1, sticky="e")
+            setattr(self, attr, lb)
+        self.chart = tk.Canvas(graph, bg=theme.PANEL, highlightthickness=0, height=120)
+        self.chart.pack(side="left", fill="both", expand=True)
+        self.chart.bind("<Configure>", self.draw_chart)
+
         body = ttk.Frame(f)
         body.pack(fill="both", expand=True)
-        left = ttk.Frame(body, style="Side.TFrame", padding=(10, 10), width=230)
+        left = ttk.Frame(body, style="Side.TFrame", padding=(10, 10), width=280)
         left.pack(side="left", fill="y", padx=(0, 10))
         left.pack_propagate(False)
         ttk.Label(left, text=t("ВКЛАДКИ"), style="Side.TLabel").pack(anchor="w")
@@ -156,7 +196,7 @@ class StashWindow:
         self.tabs_box.pack(fill="x", anchor="w", pady=(4, 12))
         self.tab_vars = {}                                  # ключ вкладки -> (BooleanVar «показывать», галочка)
         ttk.Label(left, text=t("КАТЕГОРИИ"), style="Side.TLabel").pack(anchor="w")
-        self.cats = tk.Canvas(left, bg=theme.SIDE, highlightthickness=0, width=210, height=220)
+        self.cats = tk.Canvas(left, bg=theme.SIDE, highlightthickness=0, width=260, height=220)
         self.cats.pack(fill="both", expand=True, pady=(4, 0))
 
         right = ttk.Frame(body)
@@ -205,6 +245,90 @@ class StashWindow:
         ttk.Button(bot, text=t("Папка отладки"), command=self.open_debug).pack(side="right")
         self.shown_version = -1
         self.rows = []
+
+    # ---------- снимки на диске и история ----------
+    def store_paths(self, league):
+        d = os.path.join(self.app.app_dir, "stash_data")
+        safe = stashstore.safe_name(league)
+        return os.path.join(d, f"state_{safe}.json"), os.path.join(d, f"history_{safe}.json")
+
+    def save_state(self):
+        w = self.watcher
+        if not w:
+            return
+        try:
+            stashstore.save_state(self.store_paths(self.v_league.get())[0], w)
+            self.saved_at = time.time()
+        except Exception as e:
+            self.log(f"STASH state save failed: {e}")
+
+    def record(self):
+        """Новые данные: точка истории (если стоимость изменилась), снимок на диск (не чаще раза в SAVE_SEC)."""
+        w, h = self.watcher, getattr(self, "history", None)
+        if not w or h is None:
+            return
+        with w.lock:
+            values = stashstore.tab_values(w.tabs)
+        try:
+            if h.add(values):
+                self.log(f"STASH history point: {sum(values.values()):.2f} div, {len(values)} tabs")
+        except Exception as e:
+            self.log(f"STASH history save failed: {e}")
+        if time.time() - getattr(self, "saved_at", 0) >= SAVE_SEC:
+            self.save_state()
+        self.draw_chart()
+
+    def keys_off(self):
+        return {k for k, (v, _) in self.tab_vars.items() if not v.get()}
+
+    def draw_chart(self, *_):
+        """График стоимости видимых вкладок за период и «плюс / минус / итог»."""
+        import theme
+        cv = self.chart
+        cv.delete("all")
+        h = getattr(self, "history", None)
+        days = {"1d": 1, "7d": 7, "30d": 30}[self.v_period.get()]
+        since = time.time() - days * 86400
+        off = self.keys_off()
+        pts = h.series(since, off) if h else []
+        W, H = max(200, cv.winfo_width()), max(80, cv.winfo_height())
+        pad_l, pad_r, pad_t, pad_b = 8, 64, 10, 18
+        if h:
+            gain, loss, net = h.change(since, off)
+            self.ch_gain.configure(text=f"+{fmt(gain, 2)} div")
+            self.ch_loss.configure(text=f"−{fmt(abs(loss), 2)} div")
+            self.ch_net.configure(text=("+" if net >= 0 else "−") + f"{fmt(abs(net), 2)} div",
+                                  foreground=theme.GREEN if net >= 0 else theme.RED)
+        if len(pts) < 2:
+            cv.create_text(W / 2, H / 2, text=t("История копится: точка — при каждом изменении стоимости"),
+                           fill=theme.DIM, font=("Segoe UI", 9))
+            return
+        now = time.time()
+        pts = pts + [(now, pts[-1][1])]                      # до «сейчас» — последнее значение
+        t0, t1 = pts[0][0], now
+        vals = [v for _, v in pts]
+        lo, hi = min(vals), max(vals)
+        if hi - lo < 1e-6:
+            lo, hi = lo - 1, hi + 1
+        span = hi - lo
+        lo, hi = lo - span * 0.1, hi + span * 0.1
+        x = lambda tt: pad_l + (W - pad_l - pad_r) * (tt - t0) / max(1.0, t1 - t0)
+        y = lambda v: pad_t + (H - pad_t - pad_b) * (1 - (v - lo) / (hi - lo))
+        for frac in (0, 0.5, 1):
+            v = lo + (hi - lo) * frac
+            cv.create_line(pad_l, y(v), W - pad_r, y(v), fill=theme.BORDER, dash=(2, 4))
+            cv.create_text(W - pad_r + 6, y(v), text=f"{fmt(v, 1)}", anchor="w", fill=theme.DIM, font=("Segoe UI", 8))
+        line = []
+        for i, (tt, v) in enumerate(pts):                    # ступеньки: стоимость держится до следующей точки
+            if i:
+                line += [x(tt), y(pts[i - 1][1])]
+            line += [x(tt), y(v)]
+        cv.create_polygon([x(t0), H - pad_b] + line + [x(t1), H - pad_b], fill="#1f3550", outline="")
+        cv.create_line(*line, fill=theme.ACCENT, width=2)
+        fmt_t = "%H:%M" if days == 1 else "%d.%m"
+        cv.create_text(pad_l, H - 2, text=time.strftime(fmt_t, time.localtime(t0)), anchor="sw", fill=theme.DIM,
+                       font=("Segoe UI", 8))
+        cv.create_text(W - pad_r, H - 2, text=t("сейчас"), anchor="se", fill=theme.DIM, font=("Segoe UI", 8))
 
     def icon(self, name):
         """Значок предмета 24×24 из кэша значков poe.ninja (для таблицы) или None."""
@@ -285,9 +409,12 @@ class StashWindow:
                 continue
             sure = sum(i["divine"] for i in tab["items"] if not i.get("doubt"))
             text = f"{tab['no']}. {tab['name']}  ·  {fmt(sure, 1)} div"
+            if tab.get("restored"):                     # снято в прошлый запуск — сколько назад
+                text += "  ·  " + ago(tab.get("time", 0))
             if key not in self.tab_vars:
                 v = tk.BooleanVar(value=True)
-                cb = ttk.Checkbutton(self.tabs_box, text=text, variable=v, command=self.render_table,
+                cb = ttk.Checkbutton(self.tabs_box, text=text, variable=v,
+                                     command=lambda: (self.render_table(), self.draw_chart()),
                                      style="Side.TCheckbutton")
                 cb.pack(anchor="w")
                 self.tab_vars[key] = (v, cb)
@@ -416,8 +543,16 @@ class StashWindow:
             import hover
             self.learned = hover.LearnedSlots(os.path.join(self.app.app_dir, "learned_slots.json"))
             maps = hover.SlotMaps(os.path.join(self.app.app_dir, "slot_maps.json"))
-            self.watcher = stashwatch.Watcher(banner, scanner, digits, cat, log=self.log,
-                                              debug_dir=debug, learned=self.learned, maps=maps)
+            w = stashwatch.Watcher(banner, scanner, digits, cat, log=self.log,
+                                   debug_dir=debug, learned=self.learned, maps=maps)
+            state, hist = self.store_paths(league)
+            n = stashstore.load_state(state, w, log=self.log)
+            if n:
+                w.reprice()                                     # стопки прошлого запуска — по сегодняшним ценам
+                self.log(f"STASH restored {n} tabs from {state}")
+            self.history = stashstore.History(hist)
+            self.saved_at = time.time()
+            self.watcher = w
             self.cfg["league"] = league
             self.log(f"STASH engine ready: {len(scanner.t)} icons, league={league}")
             if not scanner.t:
@@ -627,6 +762,7 @@ class StashWindow:
                 self.sync_tabs()
                 self.render_table()
                 self.draw_cats(self.all_rows())
+                self.record()
         self.win.after(UI_MS, self.refresh)
 
     def overlay_tick(self):
@@ -704,10 +840,12 @@ class StashWindow:
                 cb.destroy()
             self.tab_vars.clear()
             self.watcher.last_snap_sig = None
+            stashstore.clear_state(self.store_paths(self.v_league.get())[0])
             self.log("STASH reset")
 
     def close(self):
         self.running = False
+        self.save_state()
         if self.overlay:
             self.overlay.destroy()
         if self.reward_ov:

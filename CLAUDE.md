@@ -28,7 +28,7 @@
 | `tests/` | `test_core.py` (лог, маршрут, уровни, таймер, заметки, кампания/эндгейм), `test_rewards.py`, `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
 
 Пользовательское (не в git, обновление не трогает): `config.json`, `companion.log`, `prices/`, `stash_debug/`,
-`learned_slots.json`, `slot_maps.json` `notes.json`, `splits.json` (помощник по актам).
+`learned_slots.json`, `slot_maps.json`, `stash_data/`, `notes.json`, `splits.json` (помощник по актам).
 
 ## Журнал программы
 `companion.log` рядом с программой (кнопка «Журнал» — с 0.8.3 открывает папку с выделенным файлом, `paths.show_in_folder`), до 1 МБ + `.1`: `START`, `STASH …`, `HOVER …`, `PRICES …`,
@@ -210,6 +210,13 @@ sv-ttk убран (requirements, `--collect-data`). Новые окна — то
   вкладок, курс), слева вкладки и категории с полосками (`draw_cats`), таблица `Stash.Treeview` 30 px, значки 24 px
   из кэша poe.ninja (`StashWindow.icon`, PNG через cv2 -> `tk.PhotoImage`), цена/сумма в div/ex (`overlay.short`),
   доля %, ≥ 1 div — золотым. (4) «О программе»: что умеет (`app.ABOUT_FEATURES`).
+  (5) Снимки и история (`stashstore.py`, папка `stash_data/`, на лигу): `state_<лига>.json` — вкладки наблюдателя
+  (стопки, номера, `done_keys`, `key_slots`, отпечатки закладки/раскладки `labels` — numpy в base64); пишется не чаще
+  `SAVE_SEC` 15 с и при закрытии, грузится при запуске движка (+ `reprice` по сегодняшним ценам) — вкладки сразу в
+  таблице («3 ч назад»), неизменная открытая вкладка узнаётся без разбора; «Сбросить» удаляет файл.
+  `history_<лига>.json` — точки {вкладка: div без «проверить»}, при изменении > 0.5%, не чаще 2 мин, 90 дней.
+  График над таблицей (24 ч / 7 / 30 дней, `cfg.stash_period`), прибыль / убыль / итог — по вкладкам между точками
+  (впервые снятая вкладка — не прибыль), учитывает галочки вкладок. Тесты — `tests/test_store.py`.
 - Не сделано: вкладка неогранённых гемов (уровень римскими цифрами, цена по уровню); окна поверх панели стэша
   (в т.ч. само окно «Стэш», оно topmost) портят снимок — держать справа.
 - До 1.0 цены Standard на poe.ninja были настоящие (Omen of Sinistral Erasure ~194 div при большом объёме).
