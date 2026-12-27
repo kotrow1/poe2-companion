@@ -79,6 +79,7 @@ EN = {
     "Сбросить таймер": "Reset timer",
     "Журнал": "Log",
     "Показать в папке": "Show in folder",
+    "нет цены": "no price",
     "Открой стэш в игре, потом нажми ещё раз.": "Open the stash in game, then press again.",
     "Язык окна «Стэш» сменится после перезапуска программы": "The Stash window language will change after restarting the program",
     "Не удалось перезапустить: {e}. Запусти программу вручную.": "Could not restart: {e}. Start the program manually.",

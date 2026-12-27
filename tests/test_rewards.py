@@ -44,8 +44,10 @@ def test_read_panel():
     boxes = lambda img: [("1x Thaumaturgic Flux", 200, 20, 150, 14), ("(Level 20)", 355, 21, 40, 13),
                          ("Verisium Pile", 250, 60, 100, 14), ("l8", 10, 101, 12, 12), ("Divine Orb", 260, 100, 80, 14)]
     rows = rewards.read_panel(paper, boxes, rewards.Pricer(catalog()))
-    assert [r["name"] for r in rows] == ["Thaumaturgic Flux (Level 20)", "Divine Orb"]
-    assert rows[0].get("best") and abs(rows[1]["y"] - 107) < 1
+    assert [r["name"] for r in rows if not r.get("noprice")] == ["Thaumaturgic Flux (Level 20)", "Divine Orb"]
+    assert [r["text"] for r in rows if r.get("noprice")] == ["Verisium Pile"]     # прочитано, цены нет
+    priced = [r for r in rows if not r.get("noprice")]
+    assert priced[0].get("best") and abs(priced[1]["y"] - 107) < 1
     assert rewards.read_panel(np.zeros((200, 400, 3), np.uint8), boxes, rewards.Pricer(catalog())) is None
 
 
@@ -59,6 +61,19 @@ def test_panel_with_two_rewards_is_open():
     assert rewards.paper_share(region) >= rewards.PAPER_MIN
     dark = np.random.RandomState(0).randint(0, 90, (600, 500, 3)).astype(np.uint8)
     assert rewards.paper_share(dark) < rewards.PAPER_MIN
+
+
+def test_unpriced_rows_shown_as_no_price():
+    """«Unique Ring» — случайная уникальная, цены нет: строка в результате с noprice (видно, что панель читается);
+    заголовок панели и мусор значков — нет."""
+    import numpy as np
+    paper = np.full((200, 400, 3), 200, np.uint8)
+    boxes = lambda img: [("Runeshape Combinations", 100, 5, 200, 16), ("Unique Ring", 250, 40, 80, 16),
+                         ("3x Greater Regal Orb", 200, 80, 150, 16), ("@", 10, 80, 10, 16)]
+    rows = rewards.read_panel(paper, boxes, rewards.Pricer(catalog()))
+    texts = {r["text"]: r for r in rows}
+    assert "Runeshape Combinations" not in texts and "@" not in texts
+    assert texts["Unique Ring"].get("noprice")
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

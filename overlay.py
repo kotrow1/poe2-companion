@@ -182,7 +182,9 @@ class RewardOverlay(Overlay):
             self._setup_window()
         texts = []
         for r in rows:
-            if r["unsure"]:
+            if r.get("noprice"):
+                text, color = t("нет цены"), "#9e9e9e"
+            elif r["unsure"]:
                 text, color = "?", "#ffa726"
             else:
                 text = short(r["divine"], rate) or "—"

@@ -671,7 +671,8 @@ class StashWindow:
                 self.log("REWARDS panel closed")
             else:
                 self.log("REWARDS " + " | ".join(f"{r['text']!r} -> {r['name']} x{r['qty']} = "
-                                                 + ("?" if r["unsure"] else f"{r['divine']:.4f} div") for r in rows))
+                                                 + ("no price" if r.get("noprice") else "?" if r["unsure"] else f"{r['divine']:.4f} div")
+                                                 for r in rows))
                 if self.cfg.get("stash_debug2"):
                     import stashscan
                     os.makedirs(self.debug_dir, exist_ok=True)

@@ -8,9 +8,11 @@
 import difflib
 import re
 
-PAPER_MIN = 0.5            # доля светлой «бумаги» в самой светлой полосе области: панель открыта
-PAPER_BANDS = 8            # полос по высоте: у панели с 1–2 наградами светлые только строки сверху, ниже — тёмная
-                           # пустая «бумага» (по скрину пользователя 28.12: вся область 0.17, полоса строк 0.75)
+PAPER_MIN = 0.3            # доля светлой «бумаги» в самой светлой полосе области: панель открыта
+PAPER_BANDS = 16           # полос по высоте (полоса ~ строка награды): у панели с 1–3 наградами светлые только строки
+                           # сверху, ниже — тёмная пустая «бумага». Журнал пользователя 28.12 (8 полос): открыта 0.41–0.65,
+                           # закрыта 0.03; по скрину с 16 полосами: строки 0.62, игра ≤ 0.1
+TITLE = re.compile(r"runeshape|combination", re.I)
 MATCH_MIN = 0.86           # нечёткое совпадение названия (ошибки OCR), как в poecraft
 LEVEL_RE = re.compile(r"\(\s*(?:level|lvl|ур(?:овень)?\.?)\s*([0-9lIoOSB]{1,2})\s*\)", re.I)
 # «3x Name» (x бывает латинской, кириллической х или знаком ×; OCR приклеивает его к слову)
@@ -138,6 +140,13 @@ def read_panel(region_bgr, ocr_boxes, pricer):
         if r:
             r.update(y=cy, h=h, text=text)
             out.append(r)
+        else:
+            _q, name, _l = parse_row(text)
+            if len(re.sub(r"[^A-Za-zА-Яа-я]", "", name)) >= 6 and not TITLE.search(text):
+                # прочитана, но цены нет («Unique Ring» — случайная уникальная, готовый гем) — «нет цены»,
+                # чтобы было видно, что панель читается
+                out.append(dict(name=name, qty=_q, each=0.0, divine=0.0, unsure=False, noprice=True,
+                                y=cy, h=h, text=text))
     priced = [r for r in out if r["divine"] > 0]
     if priced:
         max(priced, key=lambda r: r["divine"])["best"] = True
