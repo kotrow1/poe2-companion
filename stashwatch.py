@@ -42,6 +42,11 @@ def find_banner(frame, banner):
     return loc if v >= BANNER_MIN else None
 
 
+def _far(a, b, tol=3):
+    """Надпись «STASH» сдвинулась больше чем на tol px (другое место панели или ложная находка на смазанном кадре)."""
+    return abs(a[0] - b[0]) > tol or abs(a[1] - b[1]) > tol
+
+
 def crop(frame, origin, off):
     x, y = origin[0] + off[0], origin[1] + off[1]
     return frame[max(0, y):max(0, y + off[3]), max(0, x):max(0, x + off[2])]
@@ -151,6 +156,9 @@ class Watcher:
             return
         if not self.open:
             self.log(f"STASH open at banner {loc}")
+        elif self.loc is not None and _far(loc, self.loc) and time.time() - getattr(self, "moved_log", 0) > 5:
+            self.moved_log = time.time()
+            self.log(f"STASH banner moved {tuple(self.loc)} -> {tuple(loc)} (labels hidden)")
         self.open, self.loc = True, loc
         panel = crop(frame, loc, PANEL_OFF)
         if panel.shape[0] < 100 or panel.shape[1] < 100:
@@ -161,14 +169,18 @@ class Watcher:
             return                                       # экран притемнён (меню / окно поверх игры)
         sig = signature(panel)
         over = self._over_cells(cursor, loc)
-        # подписи верны, пока панель та же, что снята последней (мышь над ячейками — там подсказка игры,
-        # она меняет картинку, но не вкладку); иначе вкладку переключили или стопки поменялись — прячем
-        self.view_ok = changed_pixels(sig, self.last_snap_sig) <= NEW_PIX
-        if over and not self.view_ok:
+        moving = changed_pixels(sig, self.prev_sig) >= STILL_PIX
+        # подписи верны, пока панель та же, что снята последней, и на том же месте (мышь над ячейками — там
+        # подсказка игры, она меняет картинку, но не вкладку); иначе вкладку переключили или стопки поменялись — прячем
+        snap_loc = getattr(self, "snap_loc", None)
+        here = snap_loc is not None and not _far(loc, snap_loc)
+        self.view_ok = here and changed_pixels(sig, self.last_snap_sig) <= NEW_PIX
+        if over and here and not self.view_ok:
             # под мышью подсказка игры меняет картинку — но вкладку могли и переключить (стрелками, колесом):
-            # подписи оставляем, только если подсвечена та же закладка (её не видно — подсказка закрыла — тоже)
+            # подписи оставляем, только если подсвечена та же закладка; её не видно (подсказка закрыла) — только
+            # пока картинка стоит: быстрая прокрутка вкладок колесом меняет каждый кадр (0.9.1, ценники разлетались)
             _, tab_now = tab_key(crop(frame, loc, TABBAR_OFF))
-            self.view_ok = tab_now is None or self._same_tab(tab_now, self.view_tab)
+            self.view_ok = (not moving) if tab_now is None else self._same_tab(tab_now, self.view_tab)
         if changed_pixels(sig, self.prev_sig) < STILL_PIX:
             self.stable += 1
         else:
@@ -180,6 +192,9 @@ class Watcher:
             self.stable = 0          # мышь над ячейками — там подсказка, она закрывает ячейки и закладки:
             return                   # не снимаем, ждём, пока мышь уйдёт (подсказку читает hover)
         if changed_pixels(sig, self.last_snap_sig) <= NEW_PIX:
+            if getattr(self, "snap_loc", None) is not None and _far(loc, self.snap_loc):
+                with self.lock:                          # та же панель, устоялась на новом месте — подписи туда
+                    self.snap_loc, self.view_ok = loc, True
             return                                       # та же картинка, что уже снята
         self.last_snap_sig = sig
         key, tab = tab_key(crop(frame, loc, TABBAR_OFF))
@@ -192,7 +207,7 @@ class Watcher:
         key = self._known_tab(key, tab, lay)
         snap = stashscan.snapshot_key(panel)
         with self.lock:
-            self.view_key, self.view_ok, self.view_tab = key, True, tab
+            self.view_key, self.view_ok, self.view_tab, self.snap_loc = key, True, tab, loc
             self.cur = (key, lay)            # и когда вкладка не менялась: подсказку читаем для неё, а не для прошлой
             if self.done_keys.get(key) == snap:
                 return
@@ -218,20 +233,21 @@ class Watcher:
         with self.lock:
             key = self.view_key
             tab = self.tabs.get(key) if key else None
-            if not self.open or not self.view_ok or self.loc is None:
+            loc = getattr(self, "snap_loc", None)       # координаты стопок — от места панели в момент снимка
+            if not self.open or not self.view_ok or loc is None:
                 return None
             busy = key in self.pending or self.busy == key
             if tab is None:
-                return dict(loc=self.loc, items=[], divine=0.0, doubt=0.0, busy=True, hover=False)
+                return dict(loc=loc, items=[], divine=0.0, doubt=0.0, busy=True, hover=False)
             if tab.get("skip"):
                 return None                              # вкладку не считаем — подписей нет
             items = [dict(i) for i in tab["items"] if not i.get("carried")]
         hov = False
-        if self.cursor is not None and self._over_cells(self.cursor, self.loc):
-            px = self.cursor[0] - (self.loc[0] + PANEL_OFF[0])
-            py = self.cursor[1] - (self.loc[1] + PANEL_OFF[1])
+        if self.cursor is not None and self._over_cells(self.cursor, loc):
+            px = self.cursor[0] - (loc[0] + PANEL_OFF[0])
+            py = self.cursor[1] - (loc[1] + PANEL_OFF[1])
             hov = any(i["x"] - 4 <= px <= i["x"] + 50 and i["y"] - 4 <= py <= i["y"] + 50 for i in items)
-        return dict(loc=self.loc, items=items, busy=busy, hover=hov,
+        return dict(loc=loc, items=items, busy=busy, hover=hov,
                     divine=sum(i["divine"] for i in items if not i.get("doubt")),
                     doubt=sum(i["divine"] for i in items if i.get("doubt")))
 

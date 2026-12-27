@@ -217,6 +217,41 @@ def test_hover_unrecognized_stack():
         assert hits == []
 
 
+
+def test_labels_hidden_while_scrolling_and_when_banner_jumps():
+    """0.9.1 (у друга: быстрая прокрутка колесом — ценники по всему экрану). Мышь над ячейками, закладку не видно:
+    подписи остаются, только пока картинка стоит; надпись «STASH» не на месте снимка — подписи прячем."""
+    import threading
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.log, w.open, w.stable, w.pending, w.q = threading.Lock(), (lambda *a: None), True, 0, {}, None
+    w.banner, w.cursor, w.busy = None, None, ""
+    rs = np.random.RandomState(3)
+    frames = [rs.randint(40, 200, (1009, 1920, 3)).astype(np.uint8) for _ in range(3)]
+    loc0 = (230, 42)
+    panel0 = stashwatch.crop(frames[0], loc0, stashwatch.PANEL_OFF)
+    w.loc, w.snap_loc, w.last_snap_sig = loc0, loc0, stashwatch.signature(panel0)
+    w.prev_sig, w.view_tab, w.view_key, w.view_ok = w.last_snap_sig, None, "k", True
+    w.tabs = {"k": dict(items=[dict(name="Divine Orb", x=10, y=10, divine=1.0)], divine=1.0)}
+    orig_fb, orig_tk = stashwatch.find_banner, stashwatch.tab_key
+    try:
+        stashwatch.tab_key = lambda bar: (None, None)               # закладку закрыла подсказка / смазана
+        banner = [loc0]
+        stashwatch.find_banner = lambda frame, b: banner[0]
+        cur = (loc0[0] - 215 + 100, loc0[1] + 78 + 100)             # мышь над ячейками
+        w.feed(frames[0], cur)
+        assert w.view_ok and w.overlay() is not None                # та же картинка — подписи на месте
+        w.feed(frames[1], cur)                                      # прокрутка: кадр сменился целиком
+        assert not w.view_ok and w.overlay() is None
+        w.feed(frames[2], cur)
+        assert w.overlay() is None
+        w.feed(frames[2], cur)                                      # картинка встала (подсказка игры) — снова видны
+        assert w.view_ok
+        banner[0] = (600, 30)                                       # ложная находка «STASH» на смазанном кадре
+        w.feed(frames[2], (600 - 215 + 100, 30 + 78 + 100))
+        assert not w.view_ok and w.overlay() is None
+    finally:
+        stashwatch.find_banner, stashwatch.tab_key = orig_fb, orig_tk
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
