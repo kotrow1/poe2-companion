@@ -207,10 +207,25 @@ class StashWindow:
         self.v_search = tk.StringVar()
         self.v_search.trace_add("write", lambda *a: self.render_table())
         ttk.Entry(flt, textvariable=self.v_search, width=22).pack(side="left", padx=(6, 14))
-        ttk.Label(flt, text=t("Сумма от, ex")).pack(side="left")
+        self.min_lbl = ttk.Label(flt, text=t("Сумма от, {u}", u="ex"))
+        self.min_lbl.pack(side="left")
         self.v_min = tk.StringVar(value="")
         self.v_min.trace_add("write", lambda *a: self.render_table())
         ttk.Entry(flt, textvariable=self.v_min, width=8).pack(side="left", padx=(6, 14))
+        self.v_unit = tk.StringVar(value=self.cfg.get("small_unit", "ex"))
+
+        def set_unit():
+            self.cfg["small_unit"] = self.v_unit.get()
+            self.min_lbl.configure(text=t("Сумма от, {u}", u="chaos" if self.v_unit.get() == "chaos" else "ex"))
+            self.render_table()
+        unit_box = ttk.Frame(flt)
+        unit_box.pack(side="right")
+        ttk.Label(unit_box, text=t("Дешевле 0.5 div — в")).pack(side="left", padx=(0, 6))
+        for key in ("ex", "chaos"):
+            ttk.Radiobutton(unit_box, text=key, value=key, variable=self.v_unit, command=set_unit,
+                            style="Seg.TRadiobutton").pack(side="left", padx=(2, 0))
+        set_unit_label = "chaos" if self.v_unit.get() == "chaos" else "ex"
+        self.min_lbl.configure(text=t("Сумма от, {u}", u=set_unit_label))
         self.v_doubt = tk.BooleanVar(value=False)
         ttk.Checkbutton(flt, text=t("Учитывать «проверить»"), variable=self.v_doubt,
                         command=self.render_table).pack(side="left")
@@ -330,13 +345,25 @@ class StashWindow:
                        font=("Segoe UI", 8))
         cv.create_text(W - pad_r, H - 2, text=t("сейчас"), anchor="se", fill=theme.DIM, font=("Segoe UI", 8))
 
+    def chaos_per_div(self):
+        p = self.catalog.price("Chaos Orb") if self.catalog else None
+        return 1.0 / p.divine if p and p.divine > 0 else 0.0
+
+    def small(self):
+        """Мелкая валюта для цен дешевле полдивайна: (сколько её в 1 div, подпись) — ex или chaos (выбор в окне)."""
+        if self.cfg.get("small_unit") == "chaos":
+            c = self.chaos_per_div()
+            if c:
+                return c, "c"
+        return (self.catalog.ex_per_div if self.catalog else 0), "ex"
+
     def icon(self, name):
         """Значок предмета 24×24 из кэша значков poe.ninja (для таблицы) или None."""
         if name in self.icons:
             return self.icons[name]
         img = None
         try:
-            p = self.catalog.by_name.get(name) if self.catalog else None
+            p = self.catalog.price(name) if self.catalog else None   # by_name — по нормализованному имени
             if p and p.icon:
                 import base64
                 import cv2
@@ -357,6 +384,8 @@ class StashWindow:
             img = self.icons.get("")
             if img is None:
                 img = self.icons[""] = tk.PhotoImage(master=self.win, width=24, height=24)
+            if not self.catalog:
+                return img                                  # цен ещё нет — не запоминаем пустое место насовсем
         self.icons[name] = img
         return img
 
@@ -424,7 +453,7 @@ class StashWindow:
     def render_table(self):
         if not self.watcher or not self.catalog:
             return
-        rate = self.catalog.ex_per_div
+        rate, unit = self.small()
         q = self.v_search.get().strip().lower()
         try:
             min_ex = float(self.v_min.get().replace(",", ".") or 0)
@@ -437,7 +466,7 @@ class StashWindow:
                 continue
             if q and q not in r["name"].lower() and q not in r["tab"].lower():
                 continue
-            if r["divine"] * rate < min_ex:
+            if r["divine"] * rate < min_ex:                 # «Сумма от» — в выбранной мелкой валюте
                 continue
             rows.append(r)
         col, desc = self.sort
@@ -457,8 +486,8 @@ class StashWindow:
                 tags.append("alt")
             kw = {"image": self.icon(r["name"])}
             self.tree.insert("", "end", iid=str(i), text="  " + mark + r["name"] + ("" if r["qty_read"] else " (?)"),
-                             values=(r["tab"], fmt(r["qty"], 0), short(r["each"], rate) if r["priced"] else "—",
-                                     short(r["divine"], rate) if r["priced"] else "—",
+                             values=(r["tab"], fmt(r["qty"], 0), short(r["each"], rate, unit) if r["priced"] else "—",
+                                     short(r["divine"], rate, unit) if r["priced"] else "—",
                                      f"{100 * r['divine'] / whole:.1f}" if r["priced"] and r["divine"] else ""),
                              tags=tags, **kw)
         self.tree.yview_moveto(y)
@@ -474,6 +503,9 @@ class StashWindow:
         doubt = sum(r["divine"] for r in rows if r.get("doubt"))
         self.total.configure(text=f"{fmt(div, 2)} div")
         sub = t("{ex} ex", ex=fmt(div * rate, 0))
+        chaos = self.chaos_per_div()
+        if chaos:
+            sub += " · " + fmt(div * chaos, 0) + " chaos"
         if doubt and not doubt_ok:
             sub += " · " + t("«проверить» не в итоге: {div} div", div=fmt(doubt, 2))
         self.sub.configure(text=sub)
@@ -755,8 +787,9 @@ class StashWindow:
                 st += " · " + t("разбираю вкладок: {n}", n=queued)
             self.card_rate.configure(text=t("1 div = {ex} ex", ex=fmt(rate, 0)))
             if self.catalog.updated:
-                self.card_time.configure(text=t("цены от {hm}", hm=time.strftime("%H:%M",
-                                                                                time.localtime(self.catalog.updated))))
+                chaos = self.chaos_per_div()
+                self.card_time.configure(text=(f"1 div = {fmt(chaos, 0)} chaos · " if chaos else "") + t(
+                    "цены от {hm}", hm=time.strftime("%H:%M", time.localtime(self.catalog.updated))))
             if self.note:
                 st = self.note + " · " + st
             if getattr(self, "learned", None):
@@ -779,15 +812,16 @@ class StashWindow:
                 if w and self.catalog and self.cfg.get("stash_overlay", True):
                     import overlay
                     rect = game_rect()
-                    ov.update(w.overlay(), rect, self.catalog.ex_per_div, overlay.game_foreground(),
-                              scale=ui_scale(rect[3]) if rect else 1.0)
+                    rate, unit = self.small()
+                    ov.update(w.overlay(), rect, rate, overlay.game_foreground(),
+                              scale=ui_scale(rect[3]) if rect else 1.0, unit=unit)
                 else:
                     ov.hide()
                 if self.reward_ov:
                     import overlay
                     rows, region = self.rewards or (None, None)
-                    self.reward_ov.update_rewards(rows, region, self.catalog.ex_per_div if self.catalog else 0,
-                                                  overlay.game_foreground())
+                    rate, unit = self.small()
+                    self.reward_ov.update_rewards(rows, region, rate, overlay.game_foreground(), unit=unit)
             except Exception as e:
                 self.log(f"OVERLAY error: {e}")
                 ov.hide()

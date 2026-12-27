@@ -95,7 +95,7 @@ def apply(root):
                 lightcolor=ACCENT, darkcolor=ACCENT)
     s.layout("Seg.TRadiobutton", [("Radiobutton.padding", {"sticky": "nswe", "children": [
         ("Radiobutton.label", {"sticky": "nswe"})]})])
-    s.configure("Seg.TRadiobutton", background=FIELD, foreground=DIM, padding=(10, 3), font=("Segoe UI", 9))
+    s.configure("Seg.TRadiobutton", background=FIELD, foreground=DIM, padding=(8, 3), font=("Segoe UI", 9))
     s.map("Seg.TRadiobutton", background=[("selected", SEL), ("active", HOVER)],
           foreground=[("selected", TEXT), ("active", TEXT)])
     root.configure(background=BG)

@@ -19,13 +19,14 @@ def num(v, digits):
     return f"{v:,.{digits}f}".replace(",", " ")
 
 
-def short(divine, rate):
-    """Цена стопки для подписи: от полдивайна — в div, дешевле — в ex (так читается быстрее, чем 0.004 div)."""
+def short(divine, rate, unit="ex"):
+    """Цена стопки для подписи: от полдивайна — в div, дешевле — в мелкой валюте (ex или chaos — `unit`, `rate` —
+    сколько её в 1 div), так читается быстрее, чем 0.004 div."""
     if divine <= 0:
         return ""
     if rate and divine < 0.5:
         ex = divine * rate
-        return f"{ex:.1f} ex" if ex < 10 else f"{ex:.0f} ex"
+        return f"{ex:.1f} {unit}" if ex < 10 else f"{ex:.0f} {unit}"
     if divine < 10:
         return f"{divine:.2f} div".replace(".00 ", " ")
     if divine < 100:
@@ -33,10 +34,10 @@ def short(divine, rate):
     return f"{divine:.0f} div"
 
 
-def bar_text(state, rate):
+def bar_text(state, rate, unit="ex"):
     parts = [t("Вкладка: {div} div", div=num(state["divine"], 2))]
     if rate:
-        parts.append(f"{num(state['divine'] * rate, 0)} ex")
+        parts.append(f"{num(state['divine'] * rate, 0)} {unit}")
     if state["doubt"]:
         parts.append(t("⚠ проверить: {div} div", div=num(state["doubt"], 2)))
     if state["busy"]:
@@ -97,7 +98,7 @@ class Overlay:
             self.win.withdraw()
             self.shown, self.drawn = False, None
 
-    def update(self, state, game_rect, rate, foreground, scale=1.0):
+    def update(self, state, game_rect, rate, foreground, scale=1.0, unit="ex"):
         """state — Watcher.overlay(); game_rect — (x, y, w, h) клиентской области окна игры на экране;
         scale — во сколько раз окно игры выше эталонного (координаты наблюдателя — в эталонных пикселях)."""
         if not state or not game_rect or not foreground:
@@ -120,8 +121,8 @@ class Overlay:
             self._setup_window()
         slots = self.slots_ok
         shown = [i for i in state["items"] if not i.get("covered")]   # под подсказкой игры — не рисуем (0.9.1)
-        key = (slots, k, bar_text(state, rate),
-               tuple((i["x"], i["y"], short(i["divine"], rate), i.get("doubt")) for i in shown) if slots else ())
+        key = (slots, k, bar_text(state, rate, unit),
+               tuple((i["x"], i["y"], short(i["divine"], rate, unit), i.get("doubt")) for i in shown) if slots else ())
         if key == self.drawn:
             return
         self.drawn = key
@@ -129,7 +130,7 @@ class Overlay:
         cv.delete("all")
         if slots:
             for it in shown:
-                text = short(it["divine"], rate)
+                text = short(it["divine"], rate, unit)
                 if not text:
                     continue
                 if it.get("doubt"):
@@ -137,7 +138,7 @@ class Overlay:
                 x, y, s = it["x"] * k, it["y"] * k, 46 * k
                 cv.create_rectangle(x, y + s - LABEL_H, x + s, y + s, fill="#14181c", outline="#14181c")
                 cv.create_text(x + s / 2, y + s - LABEL_H / 2, text=text, fill=label_color(it), font=self.font)
-        text = bar_text(state, rate)
+        text = bar_text(state, rate, unit)
         w = min(pw, 9 * len(text) + 16)
         bx, by = (pw - w) // 2, ph + 2
         cv.create_rectangle(bx, by, bx + w, by + BAR_H, fill="#14181c", outline="#5d4a2a")
@@ -163,7 +164,7 @@ class RewardOverlay(Overlay):
     """Цены строк панели наград экспедиции: справа от выделенной области, напротив каждой строки."""
     WIDTH = 170
 
-    def update_rewards(self, rows, region, rate, foreground):
+    def update_rewards(self, rows, region, rate, foreground, unit="ex"):
         """rows — rewards.read_panel (y — центр строки от верха области, в пикселях экрана); region — (x, y, w, h)
         области на экране. Пусто / игра не активна — прячем."""
         if not rows or not region or not foreground:
@@ -187,9 +188,9 @@ class RewardOverlay(Overlay):
             elif r["unsure"]:
                 text, color = "?", "#ffa726"
             else:
-                text = short(r["divine"], rate) or "—"
+                text = short(r["divine"], rate, unit) or "—"
                 if r["qty"] > 1 and r["each"] > 0:
-                    text += " (" + t("по {p}", p=short(r["each"], rate)) + ")"
+                    text += " (" + t("по {p}", p=short(r["each"], rate, unit)) + ")"
                 color = "#66bb6a" if r.get("best") else "#f5f5f5"
             texts.append((round(r["y"]), text, color))
         key = tuple(texts)
