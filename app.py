@@ -310,9 +310,7 @@ class App:
             note = self.notes.get(self.zone_name)
             if note:
                 w.insert("end", "✎ " + note + "\n", "note")
-            if z is None:
-                w.insert("end", t("Советов к этой зоне нет — добавь свою заметку ✎") + "\n", "dim")
-            elif z.draft and self.route.tips(z, i18n.LANG):
+            if z and z.draft and self.route.tips(z, i18n.LANG):
                 w.insert("end", t("советы — черновик, сверяются с 1.0") + "\n", "dim")
             nxt = self.route.next_zone(z)
             if nxt:

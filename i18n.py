@@ -55,7 +55,6 @@ EN = {
     "область {n}": "area {n}",
     "ты {n}": "you {n}",
     "Босс: {name}": "Boss: {name}",
-    "Советов к этой зоне нет — добавь свою заметку ✎": "No tips for this zone — add your own note ✎",
     "советы — черновик, сверяются с 1.0": "tips are a draft, being checked against 1.0",
     "Дальше: {name}": "Next: {name}",
     "акт {n}: {d}": "act {n}: {d}",
