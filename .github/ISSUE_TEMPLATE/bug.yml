@@ -1,0 +1,30 @@
+name: 🐞 Ошибка / Bug report
+description: Что-то посчитано не так или не работает / Something is counted wrong or doesn't work
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Версия программы / Program version
+      description: Внизу главного окна, например 0.7.1 / At the bottom of the main window
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Разрешение и режим окна игры / Game resolution and window mode
+      placeholder: 1920×1080, окно без рамки / borderless
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось / What happened
+      description: Что делал, что ожидал увидеть, что увидел / What you did, expected and got
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Журнал и снимки / Log and snapshots
+      description: |
+        Перетащи сюда `companion.log` (кнопка «Журнал») и, если включены снимки для отладки, файлы из папки `stash_debug`
+        (лучше zip). Drag `companion.log` and files from `stash_debug` here (zip is best).

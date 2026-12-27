@@ -24,6 +24,11 @@ around the area the program reads), language, update checks.
 The program only looks at the screen (captures of the game window) and shows its own windows. **It never presses or
 clicks anything in the game**, doesn't read game memory and doesn't change game files. Labels are click-through.
 
+## Feedback
+- 💡 [Ideas and requests](https://github.com/kotrow1/poe2-companion/discussions/categories/ideas) — suggest features, vote for others' ideas.
+- 💬 [Discussions](https://github.com/kotrow1/poe2-companion/discussions) — questions and everything else.
+- 🐞 [Report a bug](https://github.com/kotrow1/poe2-companion/issues/new/choose) — attach `companion.log`.
+
 ## Notes
 - Beta: if something is counted wrong, turn on “Save snapshots for debugging” and send `companion.log` and the
   `stash_debug` folder.
