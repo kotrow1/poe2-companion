@@ -41,7 +41,6 @@ jobs:
         run: |
           python tests/test_updater.py
           python tests/test_i18n.py
-          python tests/test_core.py
 
   exe:
     runs-on: windows-latest
@@ -57,7 +56,7 @@ jobs:
       - name: Сборка
         run: >
           pyinstaller --noconfirm --onefile --windowed --name PoE2Companion --version-file version_info.txt
-          --collect-data sv_ttk --collect-all winrt --add-data "data/route.json;data" --add-data "data/digits.json;data" --add-data "data/stash_banner.png;data"
+          --collect-data sv_ttk --collect-all winrt --add-data "data/digits.json;data" --add-data "data/stash_banner.png;data"
           app.py
       - name: Самопроверка exe
         shell: pwsh

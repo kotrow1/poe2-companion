@@ -82,6 +82,7 @@ class StashWindow:
         self.win.attributes("-topmost", True)
         self.watcher, self.catalog, self.error, self.loading, self.learned = None, None, "", None, None
         self.running = True
+        self.price_now = threading.Event()                  # «обновить цены сейчас»
         self.debug_dir = os.path.join(app.app_dir, "stash_debug")
         self.gen, self.league_list, self.note = 0, None, ""
         self.build()
@@ -108,12 +109,7 @@ class StashWindow:
         self.cb_league = ttk.Combobox(top, textvariable=self.v_league, state="readonly", width=28)
         self.cb_league.pack(side="left", padx=6)
         self.cb_league.bind("<<ComboboxSelected>>", lambda e: self.change_league())
-        self.v_debug = tk.BooleanVar(value=self.cfg.get("stash_debug2", False))
-        ttk.Checkbutton(top, text=t("Сохранять снимки для отладки"), variable=self.v_debug,
-                        command=self.toggle_debug).pack(side="right")
-        self.v_overlay = tk.BooleanVar(value=self.cfg.get("stash_overlay", True))
-        ttk.Checkbutton(top, text=t("Цены на ячейках"), variable=self.v_overlay,
-                        command=self.toggle_overlay).pack(side="right", padx=(0, 12))
+        ttk.Button(top, text=t("⚙ Настройки"), command=self.app.open_settings).pack(side="right")
         ttk.Label(f, text=t("Открой стэш и переключай вкладки — каждая посчитается сама. Наведи мышь на стопку — "
                             "программа прочитает подсказку, исправит стопку и запомнит ячейку (✓)."),
                   foreground="#9e9e9e", wraplength=860).pack(anchor="w", pady=(6, 0))
@@ -281,7 +277,7 @@ class StashWindow:
         self.shown_version = -1
         self.tree.delete(*self.tree.get_children())
         self.rows = []
-        debug = self.debug_dir if self.v_debug.get() else None   # поля окна читаем здесь: из потока нельзя
+        debug = self.debug_dir if self.cfg.get("stash_debug2", False) else None   # поля окна читаем здесь: из потока нельзя
         trim_debug(self.debug_dir)
         threading.Thread(target=self.init_engine, args=(league, debug, self.gen), daemon=True).start()
 
@@ -333,11 +329,14 @@ class StashWindow:
     def price_loop(self, league, gen):
         """Цены poe.ninja меняются (за ночь — заметно): раз в час скачиваем заново и пересчитываем вкладки."""
         while self.running and gen == self.gen:
-            age = time.time() - (self.catalog.updated or time.time())
-            for _ in range(int(max(60, stash.PRICE_TTL - age))):     # ровно через час после скачивания
+            # интервал — из настроек (по умолчанию час), отсчёт от времени скачивания; кнопка — сразу
+            while not self.price_now.wait(1):
                 if not self.running or gen != self.gen:
                     return
-                time.sleep(1)
+                every = 60 * int(self.cfg.get("price_minutes", 60))
+                if time.time() - (self.catalog.updated or time.time()) >= max(600, every):
+                    break
+            self.price_now.clear()
             try:
                 fresh = stash.Catalog(os.path.join(self.app.app_dir, "prices"), league, log=self.log).load(refresh=True)
                 if sum(1 for p in fresh.by_name.values() if p.divine > 0) < 20 or gen != self.gen:
@@ -448,7 +447,7 @@ class StashWindow:
         ov, w = self.overlay, self.watcher
         if ov:
             try:
-                if w and self.catalog and self.v_overlay.get():
+                if w and self.catalog and self.cfg.get("stash_overlay", True):
                     import overlay
                     rect = game_rect()
                     ov.update(w.overlay(), rect, self.catalog.ex_per_div, overlay.game_foreground(),
@@ -460,15 +459,39 @@ class StashWindow:
                 ov.hide()
         self.win.after(OVERLAY_MS, self.overlay_tick)
 
-    def toggle_overlay(self):
-        self.cfg["stash_overlay"] = self.v_overlay.get()
-        self.app.save()
-
-    def toggle_debug(self):
-        self.cfg["stash_debug2"] = self.v_debug.get()
-        self.app.save()
+    def set_debug(self, on):
+        """Галочка «снимки для отладки» из окна настроек."""
         if self.watcher:
-            self.watcher.debug_dir = self.debug_dir if self.v_debug.get() else None
+            self.watcher.debug_dir = self.debug_dir if on else None
+
+    def refresh_prices_now(self):
+        """Кнопка «Обновить цены сейчас» в настройках."""
+        self.price_now.set()
+
+    def show_panel(self):
+        """Рамка вокруг области ячеек, которую программа нашла по надписи «STASH» (на 3 с) — проверка поиска."""
+        import stashwatch
+        w, rect = self.watcher, game_rect()
+        if not w or not rect or not w.open or w.loc is None:
+            return False
+        k = ui_scale(rect[3])
+        x = rect[0] + round((w.loc[0] + stashwatch.PANEL_OFF[0]) * k)
+        y = rect[1] + round((w.loc[1] + stashwatch.PANEL_OFF[1]) * k)
+        pw, ph = round(stashwatch.PANEL_OFF[2] * k), round(stashwatch.PANEL_OFF[3] * k)
+        box = tk.Toplevel(self.win)
+        box.overrideredirect(True)
+        box.attributes("-topmost", True)
+        box.configure(bg="#ff00ff")
+        try:
+            box.attributes("-transparentcolor", "#ff00ff")
+        except tk.TclError:
+            pass
+        box.geometry(f"{pw}x{ph}+{x}+{y}")
+        c = tk.Canvas(box, width=pw, height=ph, bg="#ff00ff", highlightthickness=0)
+        c.pack()
+        c.create_rectangle(2, 2, pw - 3, ph - 3, outline="#66bb6a", width=4)
+        box.after(3000, box.destroy)
+        return True
 
     def open_debug(self):
         os.makedirs(self.debug_dir, exist_ok=True)

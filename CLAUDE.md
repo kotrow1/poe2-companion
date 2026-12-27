@@ -1,7 +1,9 @@
 # PoE2 Companion — контекст проекта для Claude Code
 
-Помощник по актам Path of Exile 2 (Windows). Читает лог игры `Client.txt` и показывает поверх игры советы
-по текущей зоне. Без привязки к классу и билду. Общение с пользователем — на русском; интерфейс — ru/en.
+**Прайсчек стэша Path of Exile 2** (Windows): смотрит на экран, узнаёт стопки на вкладках стэша, цены poe.ninja,
+ценники на ячейках. Это ядро продукта — развиваем его и будем добавлять новое вокруг прайсчека.
+Помощник по актам (лог `Client.txt`, советы по зонам, таймер, заметки) **убран в 0.6.0 по решению пользователя**
+(«не актуально») — не возвращать. Общение с пользователем — на русском; интерфейс — ru/en.
 Соседний проект того же автора — `kotrow1/poecraft` (PoE 1, Craft Guard): оттуда взяты `updater.py`,
 `paths.py`, `i18n.py`, схема выпусков и exe.
 
@@ -14,34 +16,29 @@
 ## Файлы
 | Файл | Что внутри |
 | --- | --- |
-| `logwatch.py` | Разбор `Client.txt`: `Generating level N area "CODE"` → `Area`, `[SCENE] Set Source [Zone]` / `You have entered Zone.` → `Zone`, `Name (Class) is now level N` → `LevelUp`; `LogTail` читает дописанное (при старте — последние 200 КБ) |
-| `route.py` | Маршрут из `data/route.json` (поиск зоны по англ. и рус. имени, «The» не обязателен), советы, `level_advice` (безопасная разница 3 + ур/16, как штраф опыта в PoE), `Splits` (таймер актов, лучшие — `splits.json`), `Notes` (свои заметки, `notes.json`) |
-| `app.py` | Окно настроек (tkinter + sv-ttk) и оверлей поверх игры; опрос лога каждые 0,4 с; `--selftest` для CI |
-| `data/route.json` | Зоны по актам: `name` (англ., как в логе), `name_ru`, `town`, `boss`, `tips {ru, en}`, `draft`; `general.town` / `general.boss` — общие советы |
-| `updater.py`, `paths.py`, `i18n.py` | Как в poecraft: обновление из GitHub Releases (исходники — архивом, exe — файлом с SHA-256), папка программы, `t()` + словарь `EN` |
+| `app.py` | Главное окно (Подсчёт стэша, ⚙ Настройки, Журнал, обновление), окно настроек (`open_settings`), `--selftest` для CI; окно «Стэш» открывается при запуске |
 | `stash.py`, `stashscan.py`, `stashwatch.py`, `stashwin.py`, `hover.py`, `ocr.py`, `overlay.py` | Подсчёт стэша с экрана: цены poe.ninja, распознавание, наблюдение за вкладками, окно, подсказка при наведении, Windows OCR, подписи цен поверх панели (см. «Стэш») |
-| `tests/` | `test_core.py` (лог, маршрут, уровни, таймер, заметки), `test_i18n.py`, `test_updater.py` — без сети и Windows |
+| `updater.py`, `paths.py`, `i18n.py` | Как в poecraft: обновление из GitHub Releases (исходники — архивом, exe — файлом с SHA-256), папка программы, `t()` + словарь `EN` |
+| `logwatch.py`, `route.py` | Пустые заглушки: старые версии (< 0.6.0), обновляясь из исходников, требуют их в архиве (`REQUIRED`) |
+| `tests/` | `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
 
-Пользовательское (не в git, обновление не трогает): `config.json`, `notes.json`, `splits.json`, `companion.log`,
-`prices/`, `stash_debug/`, `learned_slots.json`, `slot_maps.json`.
+Пользовательское (не в git, обновление не трогает): `config.json`, `companion.log`, `prices/`, `stash_debug/`,
+`learned_slots.json`, `slot_maps.json` (`notes.json`, `splits.json` — от помощника по актам, остались в `KEEP`).
 
-## Журнал программы (0.1.1)
-`companion.log` рядом с программой (кнопка «Журнал»), до 1 МБ + `.1`. Строки: `START`, `GAMELOG open/not-found`,
-`RAW` / `UNPARSED` (строки лога игры с подсказками `HINTS`; UNPARSED — похоже на нужное, но не разобрано →
-менять регулярки в `logwatch.py`), `AREA`, `ZONE 'имя' -> act N #i | area/char/advice | boss/tips/note | next`
-(`NOT-IN-ROUTE` — зоны нет в `route.json`), `LEVEL`, `SPLIT`, `NOTE`, `UPDATE`, `ERROR` (трассировка, цикл не падает).
-Чат не пишется. Пользователь присылает журнал для разбора — по нему чинить разбор лога и маршрут.
+## Журнал программы
+`companion.log` рядом с программой (кнопка «Журнал»), до 1 МБ + `.1`: `START`, `STASH …`, `HOVER …`, `PRICES …`,
+`OVERLAY …`, `UPDATE …`.
 
-## Данные маршрута
-- Источник советов — текст гайда, который прислал пользователь (ранняя версия игры: акты 1–4 + интерлюдии),
-  пересказан своими словами. Всё `draft: true` — **сверить с 1.0**, акты 5–6 добавить после выхода (11.12.2026).
-- Английские имена зон актов 4 и интерлюдий — по памяти, не проверены; сверить по логу у пользователя.
-- poe2db / poe2wiki / pathofexile.com из облачной сессии недоступны; RePoE для PoE 2 выгрузки зон нет.
-- Интерлюдии сейчас записаны как «акт 5» (title «Interludes») — в 1.0 акты 5–6 настоящие, пересмотреть.
+## Настройки (0.6.0)
+`config.json`: `price_minutes` (15/30/60/180/360, по умолчанию 60; `price_loop` не чаще 10 мин), `stash_overlay`,
+`stash_debug2`, `league`, `lang`, `auto_update`. «Обновить цены сейчас» — `StashWindow.price_now` (Event).
+«Показать найденную панель» — `StashWindow.show_panel`: зелёная рамка 3 с по `watcher.loc + PANEL_OFF` × k.
+Ручной калибровки области нет: панель находится по надписи «STASH» при любом разрешении; пользователь просил
+«откалибровать регион» — предложено как запасной вариант, если поиск где-то не сработает.
 
 ## Выпуск
 Как в poecraft: поднять `VERSION` в `updater.py`, раздел в `CHANGELOG.md`, пуш в `main` → workflow соберёт
-`PoE2Companion.exe` (PyInstaller, `--add-data data/route.json`), проверит `--selftest` и создаст выпуск.
+`PoE2Companion.exe` (PyInstaller, `--add-data` digits.json и stash_banner.png), проверит `--selftest` и создаст выпуск.
 Тег и выпуск руками из облачной сессии не создать.
 Свойства exe (название, автор kotrow, версия) — `tools/version_info.py` -> `--version-file` (0.5.8); CI сверяет
 `ProductVersion` exe с `VERSION`. Защитник Windows: ложные срабатывания на onefile PyInstaller — что предложено
@@ -156,6 +153,4 @@
   Автоустановку (как в poecraft) предлагал — пока не решено.
 - Оценка стэша с экрана (OCR) по специальным вкладкам: пользователь сам кликает вкладки, программа
   замечает смену вкладки и считает; цены poe.ninja. Скриншоты вкладок 1.0 пришлёт пользователь (клиент англ.).
-- Импорт заметок/гемов/дерева из PoB (сжатый XML: `<Notes>`, Skill Sets, Tree Specs) — отложено, пользователь
-  просил без привязки к билду.
 - API GGG (OAuth) — пользователь решил не использовать; стэш PoE 2 в API всё равно закрыт.
