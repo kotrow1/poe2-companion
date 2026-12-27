@@ -357,6 +357,7 @@ def digit_glyphs(band, with_ring=False, k=1.0):
 
 
 RING_MAX = 70          # яркость обводки: у цифр игры 13–45, у значков/символов рун 100+
+RING_MAX_BIG = 95      # окно крупнее 1009 (2560×1440): обводка тоньше относительно ореола — у цифр до 84
 
 
 class DigitReader:
@@ -369,7 +370,7 @@ class DigitReader:
     def read(self, band, k=1.0):
         text = ""
         for _, g, ring in digit_glyphs(band, with_ring=True, k=k):
-            if ring > RING_MAX:                 # нет чёрной обводки — это кусок значка или символ руны
+            if ring > (RING_MAX_BIG if k > 1.15 else RING_MAX):   # нет чёрной обводки — кусок значка или символ руны
                 break
             dist, best = min((float(np.abs(self.t[d] - g).mean()), d) for d in self.t)
             if dist > self.max_dist:            # не похоже на цифру — число кончилось

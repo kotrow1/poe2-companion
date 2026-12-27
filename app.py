@@ -98,7 +98,7 @@ class App:
         self.build_overlay()
         self.open_log(cfg.get("log_path") or find_log())
         root.after(POLL_MS, self.poll)
-        root.after(4000, self.check_update)
+        root.after(4000, lambda: self.check_update(startup=True))   # при каждом запуске
 
     # ======== главное окно: настройки ========
     def build_main(self):
@@ -376,9 +376,9 @@ class App:
             LOG.info("LEVEL %s (%s) -> %d", ev.character, ev.char_class, ev.level)
 
     # ======== обновления ========
-    def check_update(self):
+    def check_update(self, startup=False):
         last = self.cfg.get("last_update_check", 0)
-        if self.cfg.get("auto_update", True) and time.time() - last > UPDATE_EVERY:
+        if self.cfg.get("auto_update", True) and (startup or time.time() - last > UPDATE_EVERY):
             self.cfg["last_update_check"] = time.time()
             save_config(self.cfg)
             try:
