@@ -43,6 +43,10 @@
 Как в poecraft: поднять `VERSION` в `updater.py`, раздел в `CHANGELOG.md`, пуш в `main` → workflow соберёт
 `PoE2Companion.exe` (PyInstaller, `--add-data data/route.json`), проверит `--selftest` и создаст выпуск.
 Тег и выпуск руками из облачной сессии не создать.
+Свойства exe (название, автор kotrow, версия) — `tools/version_info.py` -> `--version-file` (0.5.8); CI сверяет
+`ProductVersion` exe с `VERSION`. Защитник Windows: ложные срабатывания на onefile PyInstaller — что предложено
+(отправка в Microsoft как false positive, сборка папкой `--onedir`) — см. разговор 27.12.2026; обход/упаковку от
+антивируса не делаем.
 
 ## Стэш (0.2.0, бета)
 - Пользователь хочет **полностью автономно, без нажатий** (Ctrl+C и наведение мыши отклонены). Окно у него всегда

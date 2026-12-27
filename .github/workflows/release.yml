@@ -52,9 +52,11 @@ jobs:
           python-version: "3.12"
       - name: Зависимости
         run: python -m pip install -r requirements.txt pyinstaller
+      - name: Сведения о версии (свойства exe)
+        run: python tools/version_info.py version_info.txt
       - name: Сборка
         run: >
-          pyinstaller --noconfirm --onefile --windowed --name PoE2Companion
+          pyinstaller --noconfirm --onefile --windowed --name PoE2Companion --version-file version_info.txt
           --collect-data sv_ttk --collect-all winrt --add-data "data/route.json;data" --add-data "data/digits.json;data" --add-data "data/stash_banner.png;data"
           app.py
       - name: Самопроверка exe
@@ -64,6 +66,10 @@ jobs:
           Get-Content dist\selftest.txt
           if ($p.ExitCode -ne 0) { exit 1 }
           Remove-Item dist\selftest.txt
+          $vi = (Get-Item dist\PoE2Companion.exe).VersionInfo
+          $want = (python -c "from updater import VERSION; print(VERSION)").Trim()
+          "exe: $($vi.ProductName) $($vi.ProductVersion) / $($vi.CompanyName)"
+          if ($vi.ProductVersion -ne $want) { Write-Error "версия в exe $($vi.ProductVersion), ожидалась $want"; exit 1 }
           (Get-Item dist\PoE2Companion.exe).Length / 1MB
       - uses: actions/upload-artifact@v4
         with:
