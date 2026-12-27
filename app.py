@@ -62,6 +62,34 @@ def save_config(cfg):
         pass
 
 
+# «О программе»: что умеет (заголовок, описание) — ключи для t()
+ABOUT_FEATURES = (
+    ("Подсчёт стэша",
+     "Открой стэш в игре и переключай вкладки — каждая посчитается сама. Программа узнаёт стопки по значкам, "
+     "читает количество и считает цену по poe.ninja. Итог по вкладкам и по всему стэшу — в окне «Стэш»; поиск, "
+     "фильтр по сумме, «проверить» — где распознавание не уверено."),
+    ("Цены на ячейках",
+     "Поверх панели стэша у каждой стопки — её цена (дорогое в div, дешёвое в ex), итог — под панелью. "
+     "Подписи прозрачны для мыши и прячутся, пока вкладка меняется."),
+    ("Наведение мыши",
+     "Наведи мышь на стопку — программа прочитает подсказку игры, исправит название и количество и запомнит "
+     "ячейку (✓) — дальше эта вкладка считается точнее."),
+    ("Цены poe.ninja",
+     "Цены своей лиги обновляются сами (по умолчанию раз в час, «Цены» в настройках), итоги пересчитываются "
+     "без перезапуска. Вкладки без стопок (вейстоуны, таблички) не считаются."),
+    ("Награды экспедиции",
+     "Выдели список наград один раз («Награды экспедиции» в настройках) — справа от каждой строки появится "
+     "цена, самая дорогая — зелёным."),
+    ("Помощник по актам",
+     "По логу игры показывает текущую зону: уровень области и твой, боссов, постоянные бонусы (очки умений, "
+     "сопротивления, дух), что дальше, таймер актов и заметки. Клик по совету — зачеркнуть. После кампании "
+     "прячется сам."),
+    ("Честная игра",
+     "Программа только смотрит на экран и читает лог игры — ничего не нажимает и не кликает за тебя, "
+     "не читает память игры и не меняет её файлы."),
+)
+
+
 class App:
     """Небольшое главное окно (язык, журнал, обновление); основная работа — окно «Стэш», оно открывается сразу."""
     app_dir = APP_DIR                       # для окна стэша
@@ -132,7 +160,7 @@ class App:
         win = self.settings_win = tk.Toplevel(self.root)
         win.title(t("Настройки") + " — PoE2 Companion")
         win.attributes("-topmost", True)
-        win.geometry("820x500")
+        win.geometry("840x640")
         win.minsize(720, 440)
         side = ttk.Frame(win, style="Side.TFrame", padding=(0, 10))
         side.pack(side="left", fill="y")
@@ -264,16 +292,31 @@ class App:
     def build_about(self, f):
         ttk.Label(f, text="PoE2 Companion", style="Head.TLabel").grid(row=0, column=0, columnspan=3, sticky="w")
         ttk.Label(f, text=t("Версия {v} · Created by kotrow", v=updater.VERSION), style="Hint.TLabel").grid(
-            row=1, column=0, columnspan=3, sticky="w", pady=(2, 12))
+            row=1, column=0, columnspan=3, sticky="w", pady=(2, 8))
+        box = ttk.Frame(f)
+        box.grid(row=2, column=0, columnspan=3, sticky="nsew")
+        f.rowconfigure(2, weight=1)
+        txt = tk.Text(box, wrap="word", height=10, bg=theme.BG, fg=theme.TEXT, relief="flat", bd=0,
+                      highlightthickness=0, font=theme.FONT, padx=0, pady=0, cursor="arrow")
+        sb = ttk.Scrollbar(box, orient="vertical", command=txt.yview)
+        txt.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        txt.pack(side="left", fill="both", expand=True)
+        txt.tag_configure("h", font=("Segoe UI", 10, "bold"), spacing1=6)
+        txt.tag_configure("p", foreground=theme.DIM, lmargin1=12, lmargin2=12, spacing3=2)
+        for title, body in ABOUT_FEATURES:
+            txt.insert("end", t(title) + "\n", "h")
+            txt.insert("end", t(body) + "\n", "p")
+        txt.configure(state="disabled")
         ttk.Label(f, text=t("Обновления проверяются сами: при запуске и каждые 6 часов."), style="Hint.TLabel",
-                  wraplength=540).grid(row=2, column=0, columnspan=3, sticky="w")
+                  wraplength=540).grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
         row = ttk.Frame(f)
-        row.grid(row=3, column=0, columnspan=3, sticky="w", pady=8)
+        row.grid(row=4, column=0, columnspan=3, sticky="w", pady=8)
         btn = ttk.Button(row, text=t("Проверить обновления"))
         btn.pack(side="left")
         inst = ttk.Button(row, text="", style="Accent.TButton", command=self.install_update)
         msg = ttk.Label(f, text="", style="Hint.TLabel", wraplength=540)
-        msg.grid(row=4, column=0, columnspan=3, sticky="w")
+        msg.grid(row=5, column=0, columnspan=3, sticky="w")
         if self.upd:
             inst.configure(text=t("Установить версию {v}", v=self.upd["version"]))
             inst.pack(side="left", padx=(8, 0))
@@ -309,7 +352,7 @@ class App:
         btn.configure(command=check_now)
 
         links = ttk.Frame(f)
-        links.grid(row=5, column=0, columnspan=3, sticky="w", pady=(18, 0))
+        links.grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
         ttk.Button(links, text=t("Что нового"), command=lambda: webbrowser.open(updater.RELEASES_URL)).pack(
             side="left")
         ttk.Button(links, text=t("Сообщить об ошибке"), command=lambda: webbrowser.open(updater.ISSUES_URL)).pack(
