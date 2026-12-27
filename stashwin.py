@@ -101,8 +101,11 @@ class StashWindow:
         self.win.protocol("WM_DELETE_WINDOW", self.close)
 
     def build(self):
-        self.win.geometry("900x620")
-        f = ttk.Frame(self.win, padding=10)
+        """Окно в духе WealthyExile: карточки итогов сверху, слева вкладки и категории, справа таблица со значками."""
+        import theme
+        self.win.geometry("1060x700")
+        self.win.minsize(860, 560)
+        f = ttk.Frame(self.win, padding=(12, 10))
         f.pack(fill="both", expand=True)
         top = ttk.Frame(f)
         top.pack(fill="x")
@@ -112,67 +115,145 @@ class StashWindow:
         self.cb_league.pack(side="left", padx=6)
         self.cb_league.bind("<<ComboboxSelected>>", lambda e: self.change_league())
         ttk.Button(top, text=t("⚙ Настройки"), command=self.app.open_settings).pack(side="right")
-        ttk.Label(f, text=t("Открой стэш и переключай вкладки — каждая посчитается сама. Наведи мышь на стопку — "
-                            "программа прочитает подсказку, исправит стопку и запомнит ячейку (✓)."),
-                  foreground="#9e9e9e", wraplength=860).pack(anchor="w", pady=(6, 0))
-        self.status = ttk.Label(f, text=t("Загружаю цены и значки…"), foreground="#9e9e9e")
-        self.status.pack(anchor="w", pady=(6, 0))
-        self.breakdown = ttk.Label(f, text="", wraplength=860)
-        self.breakdown.pack(anchor="w", pady=(4, 6))
+        self.status = ttk.Label(top, text=t("Загружаю цены и значки…"), style="Hint.TLabel")
+        self.status.pack(side="left", padx=(12, 0))
+
+        # карточки итогов
+        cards = ttk.Frame(f)
+        cards.pack(fill="x", pady=(10, 10))
+        for i in range(4):
+            cards.columnconfigure(i, weight=(2 if i == 0 else 1), uniform="c")
+
+        def card(col, title):
+            c = ttk.Frame(cards, style="Card.TFrame", padding=(14, 10))
+            c.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 8, 0))
+            ttk.Label(c, text=t(title), style="CardHint.TLabel").pack(anchor="w")
+            return c
+        c = card(0, "Стоимость стэша")
+        self.total = ttk.Label(c, text="—", style="CardBig.TLabel")
+        self.total.pack(anchor="w")
+        self.sub = ttk.Label(c, text="", style="CardHint.TLabel")
+        self.sub.pack(anchor="w")
+        c = card(1, "Стопок")
+        self.card_stacks = ttk.Label(c, text="—", style="CardMid.TLabel")
+        self.card_stacks.pack(anchor="w", pady=(4, 0))
+        c = card(2, "Вкладок")
+        self.card_tabs = ttk.Label(c, text="—", style="CardMid.TLabel")
+        self.card_tabs.pack(anchor="w", pady=(4, 0))
+        c = card(3, "Курс poe.ninja")
+        self.card_rate = ttk.Label(c, text="—", style="CardMid.TLabel")
+        self.card_rate.pack(anchor="w", pady=(4, 0))
+        self.card_time = ttk.Label(c, text="", style="CardHint.TLabel")
+        self.card_time.pack(anchor="w")
 
         body = ttk.Frame(f)
         body.pack(fill="both", expand=True)
-        left = ttk.Frame(body, width=170)
-        left.pack(side="left", fill="y", padx=(0, 8))
-        ttk.Label(left, text=t("Вкладки")).pack(anchor="w")
-        self.tabs_box = ttk.Frame(left)
-        self.tabs_box.pack(fill="y", anchor="w")
-        self.tab_vars = {}                                  # ключ вкладки -> BooleanVar «показывать»
+        left = ttk.Frame(body, style="Side.TFrame", padding=(10, 10), width=230)
+        left.pack(side="left", fill="y", padx=(0, 10))
+        left.pack_propagate(False)
+        ttk.Label(left, text=t("ВКЛАДКИ"), style="Side.TLabel").pack(anchor="w")
+        self.tabs_box = ttk.Frame(left, style="Side.TFrame")
+        self.tabs_box.pack(fill="x", anchor="w", pady=(4, 12))
+        self.tab_vars = {}                                  # ключ вкладки -> (BooleanVar «показывать», галочка)
+        ttk.Label(left, text=t("КАТЕГОРИИ"), style="Side.TLabel").pack(anchor="w")
+        self.cats = tk.Canvas(left, bg=theme.SIDE, highlightthickness=0, width=210, height=220)
+        self.cats.pack(fill="both", expand=True, pady=(4, 0))
 
         right = ttk.Frame(body)
         right.pack(side="left", fill="both", expand=True)
         flt = ttk.Frame(right)
-        flt.pack(fill="x", pady=(0, 4))
+        flt.pack(fill="x", pady=(0, 6))
         ttk.Label(flt, text=t("Поиск")).pack(side="left")
         self.v_search = tk.StringVar()
         self.v_search.trace_add("write", lambda *a: self.render_table())
-        ttk.Entry(flt, textvariable=self.v_search, width=22).pack(side="left", padx=(4, 12))
+        ttk.Entry(flt, textvariable=self.v_search, width=22).pack(side="left", padx=(6, 14))
         ttk.Label(flt, text=t("Сумма от, ex")).pack(side="left")
         self.v_min = tk.StringVar(value="")
         self.v_min.trace_add("write", lambda *a: self.render_table())
-        ttk.Entry(flt, textvariable=self.v_min, width=8).pack(side="left", padx=(4, 12))
+        ttk.Entry(flt, textvariable=self.v_min, width=8).pack(side="left", padx=(6, 14))
         self.v_doubt = tk.BooleanVar(value=False)
         ttk.Checkbutton(flt, text=t("Учитывать «проверить»"), variable=self.v_doubt,
                         command=self.render_table).pack(side="left")
 
-        cols = ("tab", "qty", "each", "total")
+        cols = ("tab", "qty", "each", "total", "share")
         wrap = ttk.Frame(right)
         wrap.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(wrap, columns=cols, show="tree headings", selectmode="extended")
+        self.tree = ttk.Treeview(wrap, columns=cols, show="tree headings", selectmode="extended",
+                                 style="Stash.Treeview")
         self.sort = ("total", True)
-        heads = (("#0", t("Предмет"), 260, "w"), ("tab", t("Вкладка"), 130, "w"), ("qty", t("Кол-во"), 70, "e"),
-                 ("each", t("Цена, ex"), 90, "e"), ("total", t("Сумма, ex"), 110, "e"))
+        heads = (("#0", t("Предмет"), 270, "w"), ("tab", t("Вкладка"), 120, "w"), ("qty", t("Кол-во"), 70, "e"),
+                 ("each", t("Цена"), 90, "e"), ("total", t("Сумма"), 100, "e"), ("share", "%", 60, "e"))
         for col, text, w, anchor in heads:
             self.tree.heading(col, text=text, anchor=anchor, command=lambda c=col: self.sort_by(c))
             self.tree.column(col, width=w, anchor=anchor, stretch=(col == "#0"))
+        self.tree.tag_configure("alt", background=theme.ROW_ALT)
         self.tree.tag_configure("doubt", foreground="#ffb300")
-        self.tree.tag_configure("noprice", foreground="#9e9e9e")
+        self.tree.tag_configure("noprice", foreground=theme.DIM)
+        self.tree.tag_configure("big", foreground=theme.GOLD)
         sb = ttk.Scrollbar(wrap, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="left", fill="y")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_total())
+        self.icons = {}                                     # название -> маленький значок для таблицы
 
-        self.total = ttk.Label(f, text="", font=("Segoe UI", 12, "bold"))
-        self.total.pack(anchor="w", pady=(6, 0))
-        self.sub = ttk.Label(f, text="", foreground="#9e9e9e")
-        self.sub.pack(anchor="w")
         bot = ttk.Frame(f)
-        bot.pack(fill="x", pady=(6, 0))
+        bot.pack(fill="x", pady=(8, 0))
         ttk.Button(bot, text=t("Сбросить"), command=self.reset).pack(side="left")
+        self.sel = ttk.Label(bot, text="", style="Hint.TLabel")
+        self.sel.pack(side="left", padx=12)
         ttk.Button(bot, text=t("Папка отладки"), command=self.open_debug).pack(side="right")
         self.shown_version = -1
         self.rows = []
+
+    def icon(self, name):
+        """Значок предмета 24×24 из кэша значков poe.ninja (для таблицы) или None."""
+        if name in self.icons:
+            return self.icons[name]
+        img = None
+        try:
+            p = self.catalog.by_name.get(name) if self.catalog else None
+            if p and p.icon:
+                import base64
+                import cv2
+                import stashscan
+                im = stashscan.imread(p.icon, cv2.IMREAD_UNCHANGED)
+                if im is not None:
+                    if im.ndim == 2:
+                        im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGRA)
+                    elif im.shape[2] == 3:
+                        im = cv2.cvtColor(im, cv2.COLOR_BGR2BGRA)
+                    im = cv2.resize(im, (24, 24), interpolation=cv2.INTER_AREA)
+                    ok, png = cv2.imencode(".png", im)
+                    if ok:
+                        img = tk.PhotoImage(master=self.win, data=base64.b64encode(png.tobytes()))
+        except Exception as e:
+            self.log(f"STASH icon {name!r}: {e}")
+        if img is None:                                     # без значка — пустое место того же размера (ровный столбец)
+            img = self.icons.get("")
+            if img is None:
+                img = self.icons[""] = tk.PhotoImage(master=self.win, width=24, height=24)
+        self.icons[name] = img
+        return img
+
+    def draw_cats(self, rows):
+        """Категории слева: стоимость и полоска доли (как в WealthyExile)."""
+        import theme
+        cv = self.cats
+        cv.delete("all")
+        cats = {}
+        for r in rows:
+            if not r.get("doubt"):
+                cats[r["category"]] = cats.get(r["category"], 0) + r["divine"]
+        top = sorted(cats.items(), key=lambda kv: -kv[1])[:9]
+        total = sum(cats.values()) or 1
+        w = max(150, cv.winfo_width() - 4)
+        for i, (c, v) in enumerate(top):
+            y = 4 + i * 34
+            cv.create_text(0, y, text=c, anchor="nw", fill=theme.TEXT, font=("Segoe UI", 9))
+            cv.create_text(w, y, text=f"{fmt(v, 1)} div", anchor="ne", fill=theme.GOLD, font=("Segoe UI", 9, "bold"))
+            cv.create_rectangle(0, y + 18, w, y + 24, fill=theme.FIELD, outline="")
+            cv.create_rectangle(0, y + 18, max(2, w * v / total), y + 24, fill=theme.ACCENT, outline="")
 
     def sort_by(self, col):
         self.sort = (col, not self.sort[1] if self.sort[0] == col else col in ("total", "each", "qty"))
@@ -203,10 +284,11 @@ class StashWindow:
                     self.tab_vars.pop(key)[1].destroy()
                 continue
             sure = sum(i["divine"] for i in tab["items"] if not i.get("doubt"))
-            text = f"{tab['no']}. {tab['name']} · {fmt(sure, 1)} div"
+            text = f"{tab['no']}. {tab['name']}  ·  {fmt(sure, 1)} div"
             if key not in self.tab_vars:
                 v = tk.BooleanVar(value=True)
-                cb = ttk.Checkbutton(self.tabs_box, text=text, variable=v, command=self.render_table)
+                cb = ttk.Checkbutton(self.tabs_box, text=text, variable=v, command=self.render_table,
+                                     style="Side.TCheckbutton")
                 cb.pack(anchor="w")
                 self.tab_vars[key] = (v, cb)
             else:
@@ -233,16 +315,25 @@ class StashWindow:
             rows.append(r)
         col, desc = self.sort
         keyf = {"#0": lambda r: r["name"], "tab": lambda r: r["tab"], "qty": lambda r: r["qty"],
-                "each": lambda r: r["each"], "total": lambda r: r["divine"]}[col]
+                "each": lambda r: r["each"], "total": lambda r: r["divine"], "share": lambda r: r["divine"]}[col]
         rows.sort(key=keyf, reverse=desc)
+        from overlay import short
         y = self.tree.yview()[0]
         self.tree.delete(*self.tree.get_children())
+        whole = sum(r["divine"] for r in rows if doubt_ok or not r.get("doubt")) or 1
         for i, r in enumerate(rows):
             mark = "⚠ " if r.get("doubt") else ("✓ " if r.get("learned") or r.get("score", 0) >= 1.0 else "")
-            tags = ("doubt",) if r.get("doubt") else (() if r["priced"] else ("noprice",))
-            self.tree.insert("", "end", iid=str(i), text=mark + r["name"] + ("" if r["qty_read"] else " (?)"),
-                             values=(r["tab"], fmt(r["qty"], 0), fmt(r["each"] * rate, 1) if r["priced"] else "—",
-                                     fmt(r["divine"] * rate, 0) if r["priced"] else "—"), tags=tags)
+            tags = ["doubt"] if r.get("doubt") else ([] if r["priced"] else ["noprice"])
+            if r["priced"] and not r.get("doubt") and r["divine"] >= 1:
+                tags.append("big")
+            if i % 2:
+                tags.append("alt")
+            kw = {"image": self.icon(r["name"])}
+            self.tree.insert("", "end", iid=str(i), text="  " + mark + r["name"] + ("" if r["qty_read"] else " (?)"),
+                             values=(r["tab"], fmt(r["qty"], 0), short(r["each"], rate) if r["priced"] else "—",
+                                     short(r["divine"], rate) if r["priced"] else "—",
+                                     f"{100 * r['divine'] / whole:.1f}" if r["priced"] and r["divine"] else ""),
+                             tags=tags, **kw)
         self.tree.yview_moveto(y)
         self.rows = rows
         self.show_total()
@@ -251,15 +342,24 @@ class StashWindow:
         rate = self.catalog.ex_per_div if self.catalog else 0
         doubt_ok = self.v_doubt.get()
         sel = [self.rows[int(i)] for i in self.tree.selection() if int(i) < len(self.rows)]
-        rows = sel or self.rows
+        rows = self.rows
         div = sum(r["divine"] for r in rows if doubt_ok or not r.get("doubt"))
         doubt = sum(r["divine"] for r in rows if r.get("doubt"))
-        label = t("Выбрано: {div} div  ({ex} ex)") if sel else t("Итого: {div} div  ({ex} ex)")
-        self.total.configure(text=label.format(div=fmt(div, 2), ex=fmt(div * rate, 0)))
-        sub = t("Стопок: {n}", n=len(rows))
+        self.total.configure(text=f"{fmt(div, 2)} div")
+        sub = t("{ex} ex", ex=fmt(div * rate, 0))
         if doubt and not doubt_ok:
             sub += " · " + t("«проверить» не в итоге: {div} div", div=fmt(doubt, 2))
         self.sub.configure(text=sub)
+        self.card_stacks.configure(text=fmt(len(rows), 0))
+        self.card_tabs.configure(text=fmt(len({r["key"] for r in rows}), 0))
+        if sel:
+            sdiv = sum(r["divine"] for r in sel if doubt_ok or not r.get("doubt"))
+            self.sel.configure(text=t("Выбрано: {div} div  ({ex} ex)").format(div=fmt(sdiv, 2), ex=fmt(sdiv * rate, 0)))
+        elif not rows:
+            self.sel.configure(text=t("Открой стэш и переключай вкладки — каждая посчитается сама. Наведи мышь на "
+                                      "стопку — программа прочитает подсказку, исправит стопку и запомнит ячейку (✓)."))
+        else:
+            self.sel.configure(text="")
 
     # ---------- запуск: цены, значки, распознаватель ----------
     # ---------- лига ----------
@@ -513,9 +613,10 @@ class StashWindow:
             st = t("Стэш открыт") if w.open else t("Стэш закрыт")
             if queued:
                 st += " · " + t("разбираю вкладок: {n}", n=queued)
-            st += " · " + t("1 div = {ex} ex", ex=fmt(rate, 0))
+            self.card_rate.configure(text=t("1 div = {ex} ex", ex=fmt(rate, 0)))
             if self.catalog.updated:
-                st += " · " + t("цены от {hm}", hm=time.strftime("%H:%M", time.localtime(self.catalog.updated)))
+                self.card_time.configure(text=t("цены от {hm}", hm=time.strftime("%H:%M",
+                                                                                time.localtime(self.catalog.updated))))
             if self.note:
                 st = self.note + " · " + st
             if getattr(self, "learned", None):
@@ -525,12 +626,7 @@ class StashWindow:
                 self.shown_version = w.version
                 self.sync_tabs()
                 self.render_table()
-                cats = {}
-                for r in self.all_rows():
-                    if not r.get("doubt"):
-                        cats[r["category"]] = cats.get(r["category"], 0) + r["divine"]
-                top = sorted(cats.items(), key=lambda kv: -kv[1])[:8]
-                self.breakdown.configure(text="   ".join(f"{c}: {fmt(v, 1)} div" for c, v in top))
+                self.draw_cats(self.all_rows())
         self.win.after(UI_MS, self.refresh)
 
     def overlay_tick(self):

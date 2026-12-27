@@ -13,6 +13,8 @@ TEXT = "#e3e6eb"
 DIM = "#98a0ad"
 ACCENT = "#5ea3e8"
 RED = "#f07178"
+GOLD = "#e8c170"        # ценности (как цвет валюты в игре)
+ROW_ALT = "#171c25"     # чередование строк таблицы
 FONT = ("Segoe UI", 10)
 
 
@@ -77,5 +79,16 @@ def apply(root):
     s.configure("Nav.TRadiobutton", background=SIDE, foreground=DIM, padding=(14, 8), font=("Segoe UI", 10))
     s.map("Nav.TRadiobutton", background=[("selected", PANEL), ("active", HOVER)],
           foreground=[("selected", TEXT), ("active", TEXT)])
+    # окно «Стэш» в духе WealthyExile: карточки итогов, боковая панель вкладок и категорий, крупные строки
+    s.configure("Card.TFrame", background=PANEL)
+    s.configure("Card.TLabel", background=PANEL, foreground=TEXT)
+    s.configure("CardHint.TLabel", background=PANEL, foreground=DIM, font=("Segoe UI", 9))
+    s.configure("CardBig.TLabel", background=PANEL, foreground=GOLD, font=("Segoe UI", 20, "bold"))
+    s.configure("CardMid.TLabel", background=PANEL, foreground=TEXT, font=("Segoe UI", 15, "bold"))
+    s.configure("Side.TLabel", background=SIDE, foreground=DIM, font=("Segoe UI", 9, "bold"))
+    s.configure("SideText.TLabel", background=SIDE, foreground=TEXT)
+    s.configure("Side.TCheckbutton", background=SIDE, foreground=TEXT, focuscolor=SIDE)
+    s.map("Side.TCheckbutton", background=[("active", HOVER)])
+    s.configure("Stash.Treeview", rowheight=30, font=("Segoe UI", 10))
     root.configure(background=BG)
     return s
