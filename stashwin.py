@@ -278,7 +278,7 @@ class StashWindow:
             scanner = stashscan.Scanner(list(cat.by_name.values()))
             with open(os.path.join(RES_DIR, "data", "digits.json"), encoding="utf-8") as f:
                 digits = stashscan.DigitReader(json.load(f))
-            banner = cv2.imread(os.path.join(RES_DIR, "data", "stash_banner.png"))
+            banner = stashscan.imread(os.path.join(RES_DIR, "data", "stash_banner.png"))
             if gen != self.gen:
                 return                                          # пока грузили, выбрали другую лигу
             priced = sum(1 for p in cat.by_name.values() if p.divine > 0)
@@ -293,6 +293,10 @@ class StashWindow:
                                               debug_dir=debug, learned=self.learned, maps=maps)
             self.cfg["league"] = league
             self.log(f"STASH engine ready: {len(scanner.t)} icons, league={league}")
+            if not scanner.t:
+                icon = next((p.icon for p in cat.by_name.values() if p.icon), "")
+                self.log(f"STASH no icon templates: sample={icon!r} exists={bool(icon) and os.path.exists(icon)}")
+                self.error = t("Значки не открылись — распознавать нечем. Пришли companion.log")
         except Exception as e:
             import traceback
             self.error = str(e)

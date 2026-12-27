@@ -118,6 +118,17 @@ def test_watcher_overlay_state():
     w.view_ok = False                                              # вкладку переключают — подписи прячем
     assert w.overlay() is None
 
+def test_imread_imwrite_non_ascii_path():
+    """Папка пользователя с кириллицей: cv2.imread/imwrite на Windows её не открывают — свои imread/imwrite."""
+    import tempfile
+    d = os.path.join(tempfile.mkdtemp(), "Максим")
+    os.makedirs(d)
+    p = os.path.join(d, "значок.png")
+    im = np.zeros((8, 8, 4), np.uint8); im[..., 3] = 255; im[2:5, 2:5, 2] = 200
+    assert stashscan.imwrite(p, im)
+    back = stashscan.imread(p, cv2.IMREAD_UNCHANGED)
+    assert back is not None and back.shape == (8, 8, 4) and (back == im).all()
+    assert stashscan.imread(os.path.join(d, "нет.png")) is None
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

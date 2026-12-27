@@ -418,7 +418,7 @@ def selftest():
         import stashwatch  # noqa: F401
         with open(os.path.join(RES_DIR, "data", "digits.json"), encoding="utf-8") as f:
             stashscan.DigitReader(json.load(f))
-        assert cv2.imread(os.path.join(RES_DIR, "data", "stash_banner.png")) is not None, "stash_banner.png"
+        assert stashscan.imread(os.path.join(RES_DIR, "data", "stash_banner.png")) is not None, "stash_banner.png"
         out.append(f"stash: opencv {cv2.__version__}, digits + banner ok")
         import overlay
         out.append(f"overlay: {overlay.short(2.5, 100)}")

@@ -547,9 +547,9 @@ class Watcher:
             for h in hits:
                 color = (0, 200, 0) if h.occupied else (0, 140, 255)
                 cv2.rectangle(vis, (h.x, h.y), (h.x + h.size, h.y + h.size), color, 1)
-            cv2.imwrite(base + ".png", panel)
-            cv2.imwrite(base + "_marked.png", vis)
-            cv2.imwrite(base + "_prices.png", self._prices_image(panel, items))
+            stashscan.imwrite(base + ".png", panel)
+            stashscan.imwrite(base + "_marked.png", vis)
+            stashscan.imwrite(base + "_prices.png", self._prices_image(panel, items))
             with open(base + ".json", "w", encoding="utf-8") as f:
                 json.dump({"tab": key, "snap": snap, "items": items,
                            "all": [dict(name=h.name, x=h.x, y=h.y, score=h.score, occupied=h.occupied) for h in hits]},

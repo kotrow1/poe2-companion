@@ -86,6 +86,7 @@ EN = {
     "Стэш закрыт": "Stash closed",
     "1 div = {ex} ex": "1 div = {ex} ex",
     "Сохранять снимки для отладки": "Save snapshots for debugging",
+    "Значки не открылись — распознавать нечем. Пришли companion.log": "Icons failed to load — nothing to match against. Send companion.log",
     "Цены на ячейках": "Prices on slots",
     "Вкладка: {div} div": "Tab: {div} div",
     "⚠ проверить: {div} div": "⚠ to check: {div} div",

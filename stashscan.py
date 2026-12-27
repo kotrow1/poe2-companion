@@ -9,11 +9,29 @@
 
 Снимок можно разбирать в фоне: функция чистая, окна не трогает. Ничего не нажимает."""
 import hashlib
+import os
 import re
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
+
+
+def imread(path, flags=cv2.IMREAD_COLOR):
+    """cv2.imread на Windows не открывает пути с не-ASCII (папка пользователя «Максим») — читаем байты сами."""
+    try:
+        data = np.fromfile(path, dtype=np.uint8)
+    except OSError:
+        return None
+    return cv2.imdecode(data, flags) if data.size else None
+
+
+def imwrite(path, img):
+    """Пара к imread: cv2.imwrite с кириллицей в пути молча ничего не пишет."""
+    ok, buf = cv2.imencode(os.path.splitext(path)[1] or ".png", img)
+    if ok:
+        buf.tofile(path)
+    return bool(ok)
 
 TIER_ORDER = ("", "greater", "perfect")
 
@@ -52,7 +70,7 @@ class Scanner:
         for p in prices:
             if not p.icon:
                 continue
-            im = cv2.imread(p.icon, cv2.IMREAD_UNCHANGED)
+            im = imread(p.icon, cv2.IMREAD_UNCHANGED)
             if im is None or im.ndim != 3 or im.shape[2] != 4 or im.shape[0] != im.shape[1]:
                 continue
             full = cv2.resize(im[..., :3], (size, size), interpolation=cv2.INTER_AREA)
