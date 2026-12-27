@@ -46,11 +46,22 @@ def is_newer(remote, local=None):
     return parse_version(remote) > parse_version(local or VERSION)
 
 
-def _get(url, timeout, limit=MAX_ZIP, accept=None):
+def _get(url, timeout, limit=MAX_ZIP, accept=None, progress=None):
+    """progress(получено, всего) — по ходу скачивания (всего = 0, если сервер не сказал размер)."""
     req = urllib.request.Request(url, headers=dict(HEADERS, **({"Accept": accept} if accept else {})))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read(limit + 1)
+            if progress is None:
+                return r.read(limit + 1)
+            total = int(r.headers.get("Content-Length") or 0)
+            buf = bytearray()
+            while len(buf) <= limit:
+                chunk = r.read(256 * 1024)
+                if not chunk:
+                    break
+                buf += chunk
+                progress(len(buf), total)
+            return bytes(buf)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise UpdateError(t("выпусков не найдено (репозиторий закрыт или выпусков ещё нет)"))
@@ -133,13 +144,13 @@ def install_zip(blob, app_dir=APP_DIR, backup_name="prev"):
     return written
 
 
-def install_exe(info, exe_path=None, timeout=120):
+def install_exe(info, exe_path=None, timeout=120, progress=None):
     """Собранная версия: скачать новый exe и поставить на место текущего. Работающий exe Windows
     переименовать даёт: текущий -> .old (удаляется при следующем запуске), новый -> на его место."""
     exe_path = exe_path or sys.executable
     if not info.get("exe"):
         raise UpdateError(t("в выпуске нет {name}", name=EXE_NAME))
-    blob = _get(info["exe"], timeout, limit=MAX_EXE, accept="application/octet-stream")
+    blob = _get(info["exe"], timeout, limit=MAX_EXE, accept="application/octet-stream", progress=progress)
     if len(blob) > MAX_EXE or not blob.startswith(b"MZ"):
         raise UpdateError(t("скачанный файл — не программа Windows"))
     if info.get("exe_sha256") and hashlib.sha256(blob).hexdigest() != info["exe_sha256"]:
@@ -170,9 +181,20 @@ def cleanup_old_exe(exe_path=None):
             pass
 
 
-def install(info, app_dir=APP_DIR, timeout=60):
+def restart_exe(exe_path=None):
+    """Запустить (новый) exe отдельным процессом. Своя распаковка PyInstaller: иначе новый процесс взял бы папку
+    _MEI текущего, а она исчезнет, когда текущий закроется."""
+    import subprocess
+    exe_path = exe_path or sys.executable
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path), env=env, close_fds=True, creationflags=flags)
+
+
+def install(info, app_dir=APP_DIR, timeout=60, progress=None):
     if FROZEN:
-        return install_exe(info, timeout=timeout)
+        return install_exe(info, timeout=max(timeout, 120), progress=progress)
     if is_git_checkout(app_dir):
         raise UpdateError(t("папка программы — клон git, обнови через git pull"))
     blob = _get(info["zip"], timeout)

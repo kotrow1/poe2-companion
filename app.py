@@ -98,7 +98,8 @@ class App:
         self.root, self.cfg = root, cfg
         self.upd = None                     # последний выпуск, если новее
         self.stash_win = None
-        LOG.info("START version=%s frozen=%s lang=%s", updater.VERSION, FROZEN, i18n.LANG)
+        LOG.info("START version=%s frozen=%s lang=%s exe=%s", updater.VERSION, FROZEN, i18n.LANG,
+                 sys.executable if FROZEN else APP_DIR)
         root.title(f"PoE2 Companion {updater.VERSION}")
         root.geometry("440x230")
         root.minsize(380, 170)
@@ -418,17 +419,84 @@ class App:
         self.root.after(30 * 60 * 1000, self.check_update)
 
     def install_update(self):
-        if not self.upd:
+        """Скачать в фоне с полосой прогресса (раньше окно «зависало» на 70 МБ, и его закрывали посреди
+        скачивания), поставить и предложить перезапуск в новую версию."""
+        if not self.upd or getattr(self, "installing", False):
             return
-        try:
-            updater.install(self.upd)
-            LOG.info("UPDATE installed %s", self.upd["version"])
-        except updater.UpdateError as e:
-            LOG.info("UPDATE install failed: %s", e)
-            messagebox.showerror("PoE2 Companion", str(e))
-            return
-        messagebox.showinfo("PoE2 Companion", t("Обновлено до {v} — перезапусти программу", v=self.upd["version"]))
+        self.installing = True
+        info = self.upd
+        dlg = tk.Toplevel(self.root)
+        dlg.title("PoE2 Companion")
+        dlg.configure(bg=theme.BG)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        dlg.protocol("WM_DELETE_WINDOW", lambda: None)          # не закрывать посреди скачивания
+        box = ttk.Frame(dlg, padding=16)
+        box.pack(fill="both", expand=True)
+        ttk.Label(box, text=t("Скачиваю версию {v}…", v=info["version"]), style="Head.TLabel").pack(anchor="w")
+        bar = ttk.Progressbar(box, length=360, mode="determinate", maximum=100)
+        bar.pack(fill="x", pady=(10, 4))
+        lbl = ttk.Label(box, text="", style="Hint.TLabel")
+        lbl.pack(anchor="w")
+        state = {"done": 0, "total": 0}
 
+        def progress(done, total):
+            state["done"], state["total"] = done, total
+
+        def tick():
+            if not dlg.winfo_exists() or not self.installing:
+                return
+            d, tot = state["done"], state["total"]
+            if tot:
+                bar.configure(value=100 * d / tot)
+                lbl.configure(text=f"{d / 1048576:.1f} / {tot / 1048576:.1f} MB")
+            elif d:
+                lbl.configure(text=f"{d / 1048576:.1f} MB")
+            dlg.after(150, tick)
+        tick()
+
+        def finish(err):
+            self.installing = False
+            dlg.destroy()
+            if err:
+                LOG.info("UPDATE install failed: %s", err)
+                messagebox.showerror("PoE2 Companion", err)
+                return
+            LOG.info("UPDATE installed %s", info["version"])
+            if not FROZEN:
+                messagebox.showinfo("PoE2 Companion", t("Обновлено до {v} — перезапусти программу", v=info["version"]))
+                return
+            if messagebox.askyesno("PoE2 Companion", t("Обновлено до {v}. Перезапустить программу сейчас?",
+                                                       v=info["version"])):
+                self.restart()
+            else:
+                messagebox.showinfo("PoE2 Companion", t("Новая версия запустится при следующем запуске программы"))
+
+        def work():
+            LOG.info("UPDATE downloading %s -> %s", info["version"], sys.executable if FROZEN else APP_DIR)
+            try:
+                updater.install(info, progress=progress)
+                err = None
+            except updater.UpdateError as e:
+                err = str(e)
+            except Exception as e:                                   # не оставить окно прогресса висеть
+                err = f"{type(e).__name__}: {e}"
+            self.root.after(0, lambda: finish(err))
+        threading.Thread(target=work, daemon=True).start()
+
+    def restart(self):
+        LOG.info("UPDATE restart %s", sys.executable)
+        try:
+            if self.stash():
+                self.stash_win.close()                               # сохранить вкладки
+        except Exception as e:
+            LOG.info("UPDATE stash close failed: %s", e)
+        try:
+            updater.restart_exe()
+        except Exception as e:
+            LOG.info("UPDATE restart failed: %s", e)
+            messagebox.showerror("PoE2 Companion", t("Не удалось перезапустить: {e}. Запусти программу вручную.", e=e))
+        self.root.destroy()
 
 def selftest():
     """PoE2Companion.exe --selftest (для CI): импорты, окно, распознавание — пишет selftest.txt рядом с exe."""

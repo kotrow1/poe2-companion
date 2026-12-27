@@ -91,6 +91,8 @@ def apply(root):
     s.configure("Side.TCheckbutton", background=SIDE, foreground=TEXT, focuscolor=SIDE)
     s.map("Side.TCheckbutton", background=[("active", HOVER)])
     s.configure("Stash.Treeview", rowheight=30, font=("Segoe UI", 10))
+    s.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=FIELD, bordercolor=BORDER,
+                lightcolor=ACCENT, darkcolor=ACCENT)
     s.layout("Seg.TRadiobutton", [("Radiobutton.padding", {"sticky": "nswe", "children": [
         ("Radiobutton.label", {"sticky": "nswe"})]})])
     s.configure("Seg.TRadiobutton", background=FIELD, foreground=DIM, padding=(10, 3), font=("Segoe UI", 9))
