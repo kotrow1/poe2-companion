@@ -39,6 +39,15 @@ def game_rect():
         return None
 
 
+REF_H = 1009          # высота клиентской области, под которую сняты значки, цифры, «STASH» и смещения панели
+
+
+def ui_scale(h):
+    """Интерфейс PoE 2 масштабируется по высоте окна: 2560×1440 -> 1.43. Кадр приводим к высоте REF_H."""
+    sc = h / REF_H if h else 1.0
+    return 1.0 if abs(sc - 1.0) < 0.01 else sc
+
+
 def cursor_in(rect):
     """Курсор мыши относительно клиентской области окна игры (только читаем положение)."""
     try:
@@ -319,6 +328,8 @@ class StashWindow:
         except Exception as e:                       # без Windows OCR — без чтения подсказки, остальное работает
             read_text = None
             self.log(f"HOVER disabled: {e}")
+        import cv2
+        logged = None
         while self.running and gen == self.gen:
             t0 = time.time()
             rect = game_rect()
@@ -330,9 +341,19 @@ class StashWindow:
             try:
                 frame = np.ascontiguousarray(np.asarray(sct.grab(mon))[..., :3])
                 cur = cursor_in(rect) if rect else None
-                self.watcher.feed(frame, cur)
+                fh, fw = frame.shape[:2]
+                sc = ui_scale(fh)
+                if (fw, fh) != logged:
+                    logged = (fw, fh)
+                    self.log(f"STASH frame {fw}x{fh} scale={sc:.3f} window={'yes' if rect else 'no (whole monitor)'}")
+                full = frame
+                if sc != 1.0:
+                    frame = cv2.resize(full, (round(fw / sc), REF_H), interpolation=cv2.INTER_AREA)
+                    if cur:
+                        cur = (round(cur[0] / sc), round(cur[1] / sc))
+                self.watcher.feed(frame, cur, full, sc)
                 if read_text and cur:
-                    self.watcher.hover(frame, cur, read_text)
+                    self.watcher.hover(frame, cur, read_text, full, sc)
             except Exception as e:
                 self.log(f"STASH grab error: {e}")
                 time.sleep(1)
@@ -391,7 +412,9 @@ class StashWindow:
             try:
                 if w and self.catalog and self.v_overlay.get():
                     import overlay
-                    ov.update(w.overlay(), game_rect(), self.catalog.ex_per_div, overlay.game_foreground())
+                    rect = game_rect()
+                    ov.update(w.overlay(), rect, self.catalog.ex_per_div, overlay.game_foreground(),
+                              scale=ui_scale(rect[3]) if rect else 1.0)
                 else:
                     ov.hide()
             except Exception as e:

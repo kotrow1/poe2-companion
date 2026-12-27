@@ -97,13 +97,17 @@ class Overlay:
             self.win.withdraw()
             self.shown, self.drawn = False, None
 
-    def update(self, state, game_rect, rate, foreground):
-        """state — Watcher.overlay(); game_rect — (x, y, w, h) клиентской области окна игры на экране."""
+    def update(self, state, game_rect, rate, foreground, scale=1.0):
+        """state — Watcher.overlay(); game_rect — (x, y, w, h) клиентской области окна игры на экране;
+        scale — во сколько раз окно игры выше эталонного (координаты наблюдателя — в эталонных пикселях)."""
         if not state or not game_rect or not foreground:
             self.hide()
             return
         ox, oy, pw, ph = stashwatch.PANEL_OFF
-        x0, y0 = game_rect[0] + state["loc"][0] + ox, game_rect[1] + state["loc"][1] + oy
+        k = scale
+        x0 = game_rect[0] + round((state["loc"][0] + ox) * k)
+        y0 = game_rect[1] + round((state["loc"][1] + oy) * k)
+        pw, ph = round(pw * k), round(ph * k)
         geom = f"{pw}x{ph + BAR_H + 4}+{x0}+{y0}"
         if geom != self.geom:
             self.win.geometry(geom)
@@ -115,7 +119,7 @@ class Overlay:
             self.win.update_idletasks()
             self._setup_window()
         slots = self.slots_ok and not state["hover"]      # над стопкой — подсказка игры, подписи её не закрывают
-        key = (slots, bar_text(state, rate),
+        key = (slots, k, bar_text(state, rate),
                tuple((i["x"], i["y"], short(i["divine"], rate), i.get("doubt")) for i in state["items"]) if slots else ())
         if key == self.drawn:
             return
@@ -129,7 +133,7 @@ class Overlay:
                     continue
                 if it.get("doubt"):
                     text += "?"
-                x, y, s = it["x"], it["y"], 46
+                x, y, s = it["x"] * k, it["y"] * k, 46 * k
                 cv.create_rectangle(x, y + s - LABEL_H, x + s, y + s, fill="#14181c", outline="#14181c")
                 cv.create_text(x + s / 2, y + s - LABEL_H / 2, text=text, fill=label_color(it), font=self.font)
         text = bar_text(state, rate)

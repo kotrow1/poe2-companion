@@ -131,12 +131,14 @@ class Watcher:
         self.version = 0             # растёт при каждом изменении результата — окну есть что перерисовать
         self.labels = []             # [(ключ, уменьшенная картинка закладки)] — узнаём вкладку по похожести
         self.busy = ""
+        self.hi_last = None             # панель последнего разбора в полном разрешении (окно выше 1009) — в отладку
         self.lock = threading.Lock()
         self.worker = threading.Thread(target=self._work, daemon=True)
         self.worker.start()
 
     # ---------- кадры ----------
-    def feed(self, frame, cursor=None):
+    def feed(self, frame, cursor=None, full=None, k=1.0):
+        """frame — кадр, приведённый к высоте 1009; full — исходный кадр (в k раз крупнее) — с него цифры."""
         loc = find_banner(frame, self.banner)
         self.cursor = cursor
         if loc is None:
@@ -187,7 +189,10 @@ class Watcher:
             if self.done_keys.get(key) == snap:
                 return
             first = key not in self.pending
-            self.pending[key] = (panel.copy(), snap, time.time(), lay)
+            hi = None
+            if full is not None and k != 1.0:
+                hi = crop(full, (round(loc[0] * k), round(loc[1] * k)), tuple(round(v * k) for v in PANEL_OFF)).copy()
+            self.pending[key] = (panel.copy(), snap, time.time(), lay, hi, k)
         if first:
             self.q.put(key)
         self.log(f"STASH snap tab={key} snap={snap} queued={self.q.qsize()}")
@@ -251,7 +256,7 @@ class Watcher:
                 item = self.pending.pop(key, None)
             if item is None:
                 continue
-            panel, snap, t_snap, lay = item
+            panel, snap, t_snap, lay, hi, k = item
             self.busy = key
             t0 = time.time()
             try:
@@ -263,7 +268,7 @@ class Watcher:
                         mode = "fast"
                         if key not in self.full_done:
                             with self.lock:
-                                self.bg[key] = (panel, snap, lay)   # разок за сеанс — полный разбор в фоне
+                                self.bg[key] = (panel, snap, lay, hi, k)   # разок за сеанс — полный разбор в фоне
                     else:
                         self.log(f"STASH tab={key}: map does not fit — full scan")
                 if hits is None:
@@ -271,7 +276,8 @@ class Watcher:
                     self._remember(key, lay, hits)
                 self.panels[key] = signature(panel)
                 self._apply_learned(lay, hits, panel)
-                self.digits(panel, hits)
+                self.digits(panel, hits, hi, k)
+                self.hi_last = hi
                 self.result(key, snap, panel, hits, time.time() - t0, mode)
             except Exception as e:
                 import traceback
@@ -291,7 +297,7 @@ class Watcher:
         with self.lock:
             if not self.bg:
                 return
-            key, (panel, snap, lay) = self.bg.popitem()
+            key, (panel, snap, lay, hi, k) = self.bg.popitem()
         if key in self.full_done:
             return
         self.busy = key
@@ -303,7 +309,7 @@ class Watcher:
                 fast = self.tabs.get(key)
                 current = self.done_keys.get(key) == snap and key not in self.pending
             self._apply_learned(lay, hits, panel)
-            self.digits(panel, hits)
+            self.digits(panel, hits, hi, k)
             got = sorted((h.name, h.qty) for h in hits if h.occupied)
             had = sorted((i["name"], i["qty"]) for i in (fast["items"] if fast else []) if not i.get("carried"))
             if got != had and current:
@@ -392,7 +398,7 @@ class Watcher:
                     h.name, h.category, h.score = name, "Essences", max(h.score, 0.99)
 
     # ---------- подсказка при наведении ----------
-    def hover(self, frame, cursor, ocr):
+    def hover(self, frame, cursor, ocr, full=None, k=1.0):
         """Мышь стоит над стопкой текущей вкладки -> читаем подсказку (ocr(картинка) -> [строки]),
         исправляем стопку и запоминаем ячейку. Ничего не нажимаем — только смотрим на экран."""
         if not self.open or not self.cur or cursor is None:
@@ -424,9 +430,12 @@ class Watcher:
         if self.hover_last[0] == slot and time.time() - self.hover_last[1] < 8:
             return
         self.hover_last = (slot, time.time())
-        cx, cy = cursor
-        h, w = frame.shape[:2]
-        region = frame[max(0, cy - 650):min(h, cy + 150), max(0, cx - 250):min(w, cx + 650)]
+        if full is None or k == 1.0:
+            full, k = frame, 1.0
+        cx, cy = round(cursor[0] * k), round(cursor[1] * k)          # подсказку читаем с полного кадра — текст чётче
+        h, w = full.shape[:2]
+        region = full[max(0, cy - round(650 * k)):min(h, cy + round(150 * k)),
+                      max(0, cx - round(250 * k)):min(w, cx + round(650 * k))]
         try:
             lines = ocr(region)
         except Exception as e:
@@ -550,6 +559,8 @@ class Watcher:
             stashscan.imwrite(base + ".png", panel)
             stashscan.imwrite(base + "_marked.png", vis)
             stashscan.imwrite(base + "_prices.png", self._prices_image(panel, items))
+            if self.hi_last is not None:               # окно выше 1009: исходная панель — для разбора цифр
+                stashscan.imwrite(base + "_full.png", self.hi_last)
             with open(base + ".json", "w", encoding="utf-8") as f:
                 json.dump({"tab": key, "snap": snap, "items": items,
                            "all": [dict(name=h.name, x=h.x, y=h.y, score=h.score, occupied=h.occupied) for h in hits]},

@@ -320,28 +320,33 @@ def text_mask(crop):
 
 
 # ---------- свои цифры: шрифт и размер у игрока не меняются, шаблоны 0–9 надёжнее общего OCR ----------
-def digit_glyphs(band, with_ring=False):
+def digit_glyphs(band, with_ring=False, k=1.0):
     """Белые цифры в полосе над значком -> [(x, глиф 8×12)] слева направо.
-    with_ring=True — ещё и яркость обводки вокруг знака: у цифр игры обводка чёрная, у символов рун — свечение."""
+    with_ring=True — ещё и яркость обводки вокруг знака: у цифр игры обводка чёрная, у символов рун — свечение.
+    k — во сколько раз полоса крупнее эталонной (окно игры выше 1009: цифры читаем с полного кадра, не размытыми)."""
     hsv = cv2.cvtColor(band, cv2.COLOR_BGR2HSV)
     m = ((hsv[..., 2] > 160) & (hsv[..., 1] < 80)).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(m, 8)
-    comps = [list(st[i]) + [i] for i in range(1, n) if st[i][3] >= 8 and st[i][4] >= 10]
+    comps = [list(st[i]) + [i] for i in range(1, n) if st[i][3] >= 8 * k and st[i][4] >= 10 * k * k]
     if not comps:
         return []
     first = min(comps, key=lambda c: c[0])
-    row = sorted((c for c in comps if abs(c[1] - first[1]) <= 3 and abs(c[3] - first[3]) <= 3), key=lambda c: c[0])
+    row = sorted((c for c in comps if abs(c[1] - first[1]) <= 3 * k and abs(c[3] - first[3]) <= 3 * k), key=lambda c: c[0])
     seq = [row[0]]
     for c in row[1:]:
-        if c[0] - (seq[-1][0] + seq[-1][2]) > 3:
+        if c[0] - (seq[-1][0] + seq[-1][2]) > 3 * k:
             break
         seq.append(c)
-    dw = max(5, round(max(c[3] for c in seq) * 0.62))
+    dw = max(5 * k, max(c[3] for c in seq) * 0.62)
     v = hsv[..., 2]
     out = []
     for x, y, w, h, _a, idx in seq:
         comp = (lab == idx).astype(np.uint8)
-        ring = cv2.dilate(comp, np.ones((3, 3), np.uint8)) - comp
+        if k > 1.15:    # крупнее эталона — у края цифры ореол сглаживания; обводку смотрим на пиксель дальше
+            r = int(np.ceil(k)) + 1
+            ring = cv2.dilate(comp, np.ones((2 * r + 1, 2 * r + 1), np.uint8)) - cv2.dilate(comp, np.ones((3, 3), np.uint8))
+        else:
+            ring = cv2.dilate(comp, np.ones((3, 3), np.uint8)) - comp
         ring_v = float(v[ring > 0].mean()) if ring.any() else 0.0
         parts = max(1, round(w / dw))
         for k in range(parts):
@@ -361,9 +366,9 @@ class DigitReader:
         self.t = {d: np.asarray(v, np.float32) for d, v in templates.items()}
         self.max_dist = max_dist
 
-    def read(self, band):
+    def read(self, band, k=1.0):
         text = ""
-        for _, g, ring in digit_glyphs(band, with_ring=True):
+        for _, g, ring in digit_glyphs(band, with_ring=True, k=k):
             if ring > RING_MAX:                 # нет чёрной обводки — это кусок значка или символ руны
                 break
             dist, best = min((float(np.abs(self.t[d] - g).mean()), d) for d in self.t)
@@ -372,16 +377,24 @@ class DigitReader:
             text += best[0]                     # «5b» — второй образец той же цифры
         return text
 
-    def __call__(self, img, hits):
+    def __call__(self, img, hits, src=None, k=1.0):
+        """src — та же панель в полном разрешении окна (в k раз крупнее img): цифры читаем с неё."""
+        if src is None or k == 1.0:
+            src, k = img, 1.0
         for hh in hits:
             if not hh.occupied:
                 continue
             txt = ""
             for dy in (-8, -2, -14):        # значок бывает меньше или больше ячейки — пробуем полосу пониже и повыше
-                band = img[max(0, hh.y + dy):hh.y + dy + 20, max(0, hh.x - 10):hh.x + 36]
-                got = self.read(band) if band.size else ""
-                if len(got) > len(txt):     # полоса могла срезать первую цифру («16» -> «6») — берём самое длинное
-                    txt = got
+                y0, y1 = round(max(0, hh.y + dy) * k), round((hh.y + dy + 20) * k)
+                x0, x1 = round(max(0, hh.x - 10) * k), round((hh.x + 36) * k)
+                cands = [(src[y0:y1, x0:x1], k)]
+                if k != 1.0:                # крупное окно: и с полного кадра, и с уменьшенного — что прочтётся полнее
+                    cands.append((img[max(0, hh.y + dy):hh.y + dy + 20, max(0, hh.x - 10):hh.x + 36], 1.0))
+                for band, kk in cands:
+                    got = self.read(band, kk) if band.size else ""
+                    if len(got) > len(txt):     # полоса могла срезать первую цифру («16» -> «6») — берём самое длинное
+                        txt = got
             if txt:
                 hh.qty, hh.qty_read = int(txt[:6]), True
         return hits

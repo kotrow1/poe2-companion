@@ -63,6 +63,34 @@ def test_watcher_hover_updates_stack():
         assert w.learned.lookup(lay, 78, 296) == "Essence of Sorcery"
 
 
+
+def test_hover_reads_full_resolution():
+    """Окно 2560×1440: кадр уменьшен до 1009 по высоте, а подсказку OCR читает с исходного (k раз крупнее) кадра."""
+    import threading
+    price = lambda n: types.SimpleNamespace(name=n, category="Essences", divine=1.0)
+    cat = types.SimpleNamespace(price=price, by_name={n: price(n) for n in NAMES}, ex_per_div=100)
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.log, w.catalog, w.version = threading.Lock(), (lambda *a: None), cat, 0
+    lay = np.random.RandomState(5).rand(64, 64).astype(np.float32)
+    lay -= lay.mean(); lay /= np.linalg.norm(lay)
+    with tempfile.TemporaryDirectory() as d:
+        w.learned = hover.LearnedSlots(os.path.join(d, "l.json"))
+        w.open, w.cur, w.hover_last, w.cursor_prev = True, ("k", lay), (None, 0.0), None
+        w.tabs = {"k": dict(items=[dict(name="Essence of Abrasion", category="Essences", qty=1, x=78, y=296,
+                                        divine=1.0, each=1.0, priced=True)], divine=1.0)}
+        w.banner = None
+        stashwatch.find_banner = lambda frame, banner: (230, 42)
+        k = 1440 / 1009
+        frame = np.zeros((1009, 1920, 3), np.uint8)
+        full = np.zeros((1440, 2740, 3), np.uint8)
+        cur = (230 - 215 + 78 + 20, 42 + 78 + 296 + 20)
+        seen = []
+        ocr = lambda img: seen.append(img.shape) or ["Essence of Sorcery", "Stack Size: 3/10"]
+        w.hover(frame, cur, ocr, full, k)
+        w.hover(frame, cur, ocr, full, k)
+        assert seen and seen[0][0] > 800, seen          # область подсказки взята с крупного кадра
+        assert w.tabs["k"]["items"][0]["qty"] == 3
+
 def test_learned_essence_sets_row():
     import stashscan
     names = ["Lesser Essence of Haste", "Essence of Haste", "Greater Essence of Haste", "Essence of Sorcery",
