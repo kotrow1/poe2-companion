@@ -100,8 +100,9 @@ class ActHelper:
         tk.Button(side, text="✎", command=self.edit_note, bg="#262626", fg=TEXT, relief="flat", bd=0,
                   padx=6, activebackground="#333333").pack(pady=(6, 0))
         for tag, color in (("head", TEXT), ("dim", GRAY), ("ok", GREEN), ("warn", AMBER), ("bad", RED),
-                           ("note", "#80cbc4")):
+                           ("note", "#80cbc4"), ("done", "#6d6d6d")):
             self.ov_text.tag_configure(tag, foreground=color)
+        self.ov_text.tag_configure("done", overstrike=True)
         for w in (ov, self.ov_text):
             w.bind("<ButtonPress-1>", self.drag_start)
             w.bind("<B1-Motion>", self.drag_move)
@@ -113,6 +114,7 @@ class ActHelper:
             ov.withdraw()
 
     def drag_start(self, e):
+        self._press = (e.x_root, e.y_root)
         self._drag = None if self.cfg["locked"] else (e.x_root - self.ov.winfo_x(), e.y_root - self.ov.winfo_y())
 
     def drag_move(self, e):
@@ -120,10 +122,32 @@ class ActHelper:
             self.ov.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
 
     def drag_end(self, e):
-        if getattr(self, "_drag", None):
+        p = getattr(self, "_press", None)
+        moved = p is None or abs(e.x_root - p[0]) + abs(e.y_root - p[1]) > 4
+        if getattr(self, "_drag", None) and moved:
             self.cfg["x"], self.cfg["y"] = self.ov.winfo_x(), self.ov.winfo_y()
             self.save()
         self._drag = None
+        if not moved and e.widget is self.ov_text:          # клик без перетаскивания — по совету: зачеркнуть
+            tags = self.ov_text.tag_names(f"@{e.x},{e.y}")
+            key = next((tg[4:] for tg in tags if tg.startswith("tip:")), None)
+            if key is not None:
+                self.toggle_done(key)
+
+    # ======== выполненные советы (по клику) ========
+    def done_set(self):
+        """Зачёркнутые советы текущего персонажа: {"зона|номер"} (новый персонаж — свой список)."""
+        return self.cfg.setdefault("acts_done", {}).setdefault(self.char or "_", [])
+
+    def toggle_done(self, key):
+        done = self.done_set()
+        if key in done:
+            done.remove(key)
+        else:
+            done.append(key)
+        self.save()
+        LOG.info("ACTS tip %s %s (char %s)", key, "done" if key in done else "undone", self.char or "?")
+        self.render()
 
     def edit_note(self):
         if not self.zone_name:
@@ -167,8 +191,13 @@ class ActHelper:
                 w.insert("end", msg + "\n", "bad" if kind in ("over", "under") else "warn")
             if z and z.boss:
                 w.insert("end", t("Босс: {name}", name=z.boss_name(i18n.LANG)) + "\n", "warn")
-            for tip in self.route.tips(z, i18n.LANG):
-                w.insert("end", "• " + tip + "\n")
+            done = self.done_set()
+            for i, tip in enumerate(self.route.tips(z, i18n.LANG)):
+                key = f"{z.name if z else self.zone_name}|{i}"
+                if key in done:
+                    w.insert("end", "✓ " + tip + "\n", ("done", "tip:" + key))
+                else:
+                    w.insert("end", "• " + tip + "\n", ("tip:" + key,))
             note = self.notes.get(self.zone_name)
             if note:
                 w.insert("end", "✎ " + note + "\n", "note")
