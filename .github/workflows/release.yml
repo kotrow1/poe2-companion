@@ -41,6 +41,7 @@ jobs:
         run: |
           python tests/test_updater.py
           python tests/test_i18n.py
+          pip install -q numpy opencv-python-headless && python tests/test_rewards.py
 
   exe:
     runs-on: windows-latest

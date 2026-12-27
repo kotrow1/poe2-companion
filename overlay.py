@@ -156,3 +156,46 @@ def game_foreground():
         return u.GetForegroundWindow() == u.FindWindowW(None, "Path of Exile 2")
     except Exception:
         return False
+
+
+class RewardOverlay(Overlay):
+    """Цены строк панели наград экспедиции: справа от выделенной области, напротив каждой строки."""
+    WIDTH = 170
+
+    def update_rewards(self, rows, region, rate, foreground):
+        """rows — rewards.read_panel (y — центр строки от верха области, в пикселях экрана); region — (x, y, w, h)
+        области на экране. Пусто / игра не активна — прячем."""
+        if not rows or not region or not foreground:
+            self.hide()
+            return
+        x, y, w, h = region
+        geom = f"{self.WIDTH}x{h}+{x + w + 4}+{y}"
+        if geom != self.geom:
+            self.win.geometry(geom)
+            self.geom = geom
+        if not self.shown:
+            self.win.deiconify()
+            self.win.attributes("-topmost", True)
+            self.shown = True
+            self.win.update_idletasks()
+            self._setup_window()
+        texts = []
+        for r in rows:
+            if r["unsure"]:
+                text, color = "?", "#ffa726"
+            else:
+                text = short(r["divine"], rate) or "—"
+                if r["qty"] > 1 and r["each"] > 0:
+                    text += " (" + t("по {p}", p=short(r["each"], rate)) + ")"
+                color = "#66bb6a" if r.get("best") else "#f5f5f5"
+            texts.append((round(r["y"]), text, color))
+        key = tuple(texts)
+        if key == self.drawn:
+            return
+        self.drawn = key
+        cv = self.cv
+        cv.delete("all")
+        for cy, text, color in texts:
+            tw = 7 * len(text) + 10
+            cv.create_rectangle(0, cy - 9, tw, cy + 9, fill="#14181c", outline="#5d4a2a")
+            cv.create_text(5, cy, text=text, fill=color, font=self.font_bar, anchor="w")

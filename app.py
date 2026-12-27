@@ -168,12 +168,34 @@ class App:
         ttk.Button(f, text=t("Показать найденную панель"), command=check_panel).grid(row=7, column=0, sticky="w",
                                                                                     pady=4)
 
-        ttk.Label(f, text=t("Программа"), font=("Segoe UI", 11, "bold")).grid(row=9, column=0, columnspan=3,
+        ttk.Label(f, text=t("Награды экспедиции"), font=("Segoe UI", 11, "bold")).grid(
+            row=20, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        msg3 = ttk.Label(f, foreground=GRAY, wraplength=360, text=t("Область выделена") if self.cfg.get(
+            "reward_region") else t("Выдели список наград один раз — дальше цены появятся справа от строк сами."))
+        msg3.grid(row=22, column=0, columnspan=3, sticky="w")
+
+        def select():
+            w = self.stash()
+            if not w:
+                msg3.configure(text=t("Сначала открой окно «Стэш»"))
+                return
+            w.select_region(lambda: msg3.configure(text=t("Область выделена")))
+
+        def clear():
+            self.cfg.pop("reward_region", None)
+            save_config(self.cfg)
+            msg3.configure(text=t("Область сброшена"))
+        rr = ttk.Frame(f)
+        rr.grid(row=21, column=0, columnspan=3, sticky="w", pady=4)
+        ttk.Button(rr, text=t("Выделить панель наград"), command=select).pack(side="left")
+        ttk.Button(rr, text=t("Сбросить"), command=clear).pack(side="left", padx=(8, 0))
+
+        ttk.Label(f, text=t("Программа"), font=("Segoe UI", 11, "bold")).grid(row=30, column=0, columnspan=3,
                                                                               sticky="w", pady=(12, 0))
-        ttk.Label(f, text=t("Язык")).grid(row=10, column=0, sticky="w", pady=4)
+        ttk.Label(f, text=t("Язык")).grid(row=31, column=0, sticky="w", pady=4)
         v_lang = tk.StringVar(value=i18n.LANGS[i18n.LANG])
         cl = ttk.Combobox(f, textvariable=v_lang, values=list(i18n.LANGS.values()), state="readonly", width=14)
-        cl.grid(row=10, column=1, sticky="w", padx=6)
+        cl.grid(row=31, column=1, sticky="w", padx=6)
         cl.bind("<<ComboboxSelected>>", lambda e: self.change_lang(v_lang.get()))
         v_upd = tk.BooleanVar(value=self.cfg.get("auto_update", True))
 
@@ -181,8 +203,8 @@ class App:
             self.cfg["auto_update"] = v_upd.get()
             save_config(self.cfg)
         ttk.Checkbutton(f, text=t("Проверять обновления программы"), variable=v_upd, command=set_upd).grid(
-            row=11, column=0, columnspan=3, sticky="w")
-        ttk.Button(f, text=t("Закрыть"), command=win.destroy).grid(row=12, column=2, sticky="e", pady=(12, 0))
+            row=32, column=0, columnspan=3, sticky="w")
+        ttk.Button(f, text=t("Закрыть"), command=win.destroy).grid(row=33, column=2, sticky="e", pady=(12, 0))
 
     def change_lang(self, label):
         code = next(c for c, n in i18n.LANGS.items() if n == label)
@@ -270,6 +292,9 @@ def selftest():
         out.append(f"stash: opencv {cv2.__version__}, digits + banner ok")
         import overlay
         out.append(f"overlay: {overlay.short(2.5, 100)}")
+        import rewards
+        assert rewards.parse_row("1x Thaumaturgic Flux (Level 19)") == (1, "Thaumaturgic Flux", 19)
+        out.append("rewards ok")
         try:                                  # Windows OCR (подсказка при наведении): есть ли пакет языка
             import ocr
             ocr.WinOCR()

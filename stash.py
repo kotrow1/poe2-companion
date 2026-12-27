@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 NINJA = "https://poe.ninja/poe2/api"
 CDN = "https://web.poecdn.com"            # картинки предметов (официальный CDN игры)
 CATEGORIES = ("Currency", "Fragments", "Abyss", "Essences", "SoulCores", "Idols", "Runes", "Ritual",
-              "Expedition", "Delirium", "Breach", "UncutGems", "LineageSupportGems")
+              "Expedition", "Delirium", "Breach", "UncutGems", "LineageSupportGems", "Verisium")
 UA = {"User-Agent": "poe2-companion"}
 PRICE_TTL = 3600            # цены обновляем не чаще раза в час
 

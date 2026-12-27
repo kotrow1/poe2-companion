@@ -12,6 +12,7 @@ Windows 10/11 · free · no install
 - **Prices on slots:** each stack's value under it, the tab total under the panel.
 - **A table of stacks** across all viewed tabs, with totals by category.
 - **Hover reading:** hover a stack and the program reads the game tooltip, fixes the stack and remembers the slot.
+- **Expedition rewards:** select the reward list once (⚙ Settings) and each row gets its price.
 - **Prices refresh by themselves** (hourly by default, configurable) — totals update without re-viewing tabs.
 - Any resolution (tested 1920×1080 and 2560×1440), windowed or borderless.
 

@@ -20,7 +20,8 @@
 | `stash.py`, `stashscan.py`, `stashwatch.py`, `stashwin.py`, `hover.py`, `ocr.py`, `overlay.py` | Подсчёт стэша с экрана: цены poe.ninja, распознавание, наблюдение за вкладками, окно, подсказка при наведении, Windows OCR, подписи цен поверх панели (см. «Стэш») |
 | `updater.py`, `paths.py`, `i18n.py` | Как в poecraft: обновление из GitHub Releases (исходники — архивом, exe — файлом с SHA-256), папка программы, `t()` + словарь `EN` |
 | `logwatch.py`, `route.py` | Пустые заглушки: старые версии (< 0.6.0), обновляясь из исходников, требуют их в архиве (`REQUIRED`) |
-| `tests/` | `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
+| `rewards.py` | Цены на панели наград экспедиции (OCR текста строк), см. «Награды экспедиции» |
+| `tests/` | `test_rewards.py`, `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
 
 Пользовательское (не в git, обновление не трогает): `config.json`, `companion.log`, `prices/`, `stash_debug/`,
 `learned_slots.json`, `slot_maps.json` (`notes.json`, `splits.json` — от помощника по актам, остались в `KEEP`).
@@ -35,6 +36,21 @@
 «Показать найденную панель» — `StashWindow.show_panel`: зелёная рамка 3 с по `watcher.loc + PANEL_OFF` × k.
 Ручной калибровки области нет: панель находится по надписи «STASH» при любом разрешении; пользователь просил
 «откалибровать регион» — предложено как запасной вариант, если поиск где-то не сработает.
+
+## Награды экспедиции (0.7.0)
+Панель «Runeshape Combinations» (награды Verisium Remnant) — список строк ТЕКСТОМ, читаем Windows OCR, не значками.
+Подсмотрено у PoeAncientsPriceHelper (pedro-quiterio, C#) — **у него нет лицензии: код не копировать**, только идеи:
+калибровка области мышью, строки OCR -> «Nx Name» / «Name (N)» / «Name xN» (OCR: l->1, o->0), мусор значков рун в
+начале строки, уровень — точное совпадение (иначе «?»), готовые гемы Калгуура («Skill…: / Support:») без цены,
+самая дорогая — зелёным, панель открыта — по светлой «бумаге».
+- `rewards.py`: `parse_row`, `Pricer` (уровень — часть имени poe.ninja «Thaumaturgic Flux (Level 19)»), `group_rows`
+  (куски на одной высоте), `paper_share` (`PAPER_MIN` 0.3: панель 0.64, игра 0.01 — по скрину пользователя),
+  `read_panel`. `ocr.ocr_boxes` — строки с рамками, без инверсии (тёмный текст на светлом).
+- `cfg.reward_region` — доли клиентской области окна игры; `StashWindow.select_region` (наше полупрозрачное окно,
+  в игру клики не идут), `read_rewards` 2 раза/с в `grab_loop`, лог `REWARDS …` при изменении (с отладкой —
+  `stash_debug/…_rewards.png`); `overlay.RewardOverlay` — колонка справа от области.
+- Категория poe.ninja `Verisium` добавлена в `stash.CATEGORIES`. Тесты — `tests/test_rewards.py` (синтетика).
+  Настоящий OCR панели не проверен — ждём строки `REWARDS` из журнала пользователя.
 
 ## Выпуск
 Как в poecraft: поднять `VERSION` в `updater.py`, раздел в `CHANGELOG.md`, пуш в `main` → workflow соберёт

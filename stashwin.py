@@ -88,10 +88,12 @@ class StashWindow:
         self.build()
         threading.Thread(target=self.fetch_leagues, daemon=True).start()
         self.start_engine()
-        self.overlay = None
+        self.overlay = self.reward_ov = None
+        self.rewards, self.pricer = None, None       # панель наград экспедиции: (строки, область на экране)
         try:
             import overlay
             self.overlay = overlay.Overlay(self.win, self.log)
+            self.reward_ov = overlay.RewardOverlay(self.win, self.log)
         except Exception as e:
             self.log(f"OVERLAY disabled: {e}")
         self.win.after(UI_MS, self.refresh)
@@ -359,10 +361,11 @@ class StashWindow:
         sct = mss.mss()
         try:
             import ocr
-            read_text = ocr.ocr_lines
+            read_text, read_boxes = ocr.ocr_lines, ocr.ocr_boxes
         except Exception as e:                       # без Windows OCR — без чтения подсказки, остальное работает
-            read_text = None
+            read_text = read_boxes = None
             self.log(f"HOVER disabled: {e}")
+        n = 0
         import cv2
         logged = None
         while self.running and gen == self.gen:
@@ -389,10 +392,95 @@ class StashWindow:
                 self.watcher.feed(frame, cur, full, sc)
                 if read_text and cur:
                     self.watcher.hover(frame, cur, read_text, full, sc)
+                n += 1
+                if read_boxes and rect and n % 2 == 0:
+                    self.read_rewards(full, rect, read_boxes)
             except Exception as e:
                 self.log(f"STASH grab error: {e}")
                 time.sleep(1)
             time.sleep(max(0.0, GRAB_SEC - (time.time() - t0)))
+
+    def read_rewards(self, full, rect, read_boxes):
+        """Панель наград экспедиции: OCR выделенной области -> цены строк (2 раза в секунду)."""
+        import rewards
+        fr = self.cfg.get("reward_region")
+        if not fr or not self.catalog:
+            self.rewards = None
+            return
+        fh, fw = full.shape[:2]
+        x, y = round(fr[0] * fw), round(fr[1] * fh)
+        w, h = round(fr[2] * fw), round(fr[3] * fh)
+        crop = full[max(0, y):y + h, max(0, x):x + w]
+        if crop.size == 0:
+            return
+        if self.pricer is None or self.pricer.catalog_time != self.catalog.updated:
+            self.pricer = rewards.Pricer(self.catalog)
+            self.pricer.catalog_time = self.catalog.updated
+        try:
+            rows = rewards.read_panel(crop, read_boxes, self.pricer)
+        except Exception as e:
+            self.log(f"REWARDS error: {e}")
+            rows = None
+        sig = tuple((r["text"], round(r["divine"], 4)) for r in rows) if rows else None
+        if sig != getattr(self, "rewards_sig", None):
+            self.rewards_sig = sig
+            if rows is None:
+                self.log("REWARDS panel closed")
+            else:
+                self.log("REWARDS " + " | ".join(f"{r['text']!r} -> {r['name']} x{r['qty']} = "
+                                                 + ("?" if r["unsure"] else f"{r['divine']:.4f} div") for r in rows))
+                if self.cfg.get("stash_debug2"):
+                    import stashscan
+                    os.makedirs(self.debug_dir, exist_ok=True)
+                    stashscan.imwrite(os.path.join(self.debug_dir, time.strftime("%Y%m%d-%H%M%S") + "_rewards.png"),
+                                      crop)
+        self.rewards = (rows, (rect[0] + x, rect[1] + y, w, h)) if rows else None
+
+    def select_region(self, done=None):
+        """Выделить панель наград мышью: полупрозрачное окно поверх игры, рамка от нажатия до отпускания.
+        Это наше окно — в игру клики не попадают. Область хранится долями окна игры (любое разрешение)."""
+        rect = game_rect()
+        if rect is None:
+            rect = (0, 0, self.win.winfo_screenwidth(), self.win.winfo_screenheight())
+        gx, gy, gw, gh = rect
+        sel = tk.Toplevel(self.win)
+        sel.overrideredirect(True)
+        sel.attributes("-topmost", True)
+        sel.attributes("-alpha", 0.35)
+        sel.geometry(f"{gw}x{gh}+{gx}+{gy}")
+        cv = tk.Canvas(sel, bg="black", highlightthickness=0, cursor="crosshair")
+        cv.pack(fill="both", expand=True)
+        cv.create_text(gw / 2, 40, fill="white", font=("Segoe UI", 16, "bold"),
+                       text=t("Обведи мышью список наград (строки с названиями). Esc — отмена"))
+        st = {}
+
+        def press(e):
+            st["p"] = (e.x, e.y)
+            st["r"] = cv.create_rectangle(e.x, e.y, e.x, e.y, outline="#66bb6a", width=3)
+
+        def drag(e):
+            if "r" in st:
+                cv.coords(st["r"], *st["p"], e.x, e.y)
+
+        def release(e):
+            if "p" not in st:
+                return
+            x0, y0 = min(st["p"][0], e.x), min(st["p"][1], e.y)
+            x1, y1 = max(st["p"][0], e.x), max(st["p"][1], e.y)
+            sel.destroy()
+            if x1 - x0 < 40 or y1 - y0 < 40:
+                return
+            self.cfg["reward_region"] = [x0 / gw, y0 / gh, (x1 - x0) / gw, (y1 - y0) / gh]
+            self.app.save()
+            self.log(f"REWARDS region {self.cfg['reward_region']} (game {gw}x{gh})")
+            if done:
+                done()
+
+        cv.bind("<ButtonPress-1>", press)
+        cv.bind("<B1-Motion>", drag)
+        cv.bind("<ButtonRelease-1>", release)
+        sel.bind("<Escape>", lambda e: sel.destroy())
+        sel.focus_force()
 
     # ---------- окно ----------
     def refresh(self):
@@ -454,6 +542,11 @@ class StashWindow:
                               scale=ui_scale(rect[3]) if rect else 1.0)
                 else:
                     ov.hide()
+                if self.reward_ov:
+                    import overlay
+                    rows, region = self.rewards or (None, None)
+                    self.reward_ov.update_rewards(rows, region, self.catalog.ex_per_div if self.catalog else 0,
+                                                  overlay.game_foreground())
             except Exception as e:
                 self.log(f"OVERLAY error: {e}")
                 ov.hide()
@@ -517,5 +610,7 @@ class StashWindow:
         self.running = False
         if self.overlay:
             self.overlay.destroy()
+        if self.reward_ov:
+            self.reward_ov.destroy()
         self.win.destroy()
         self.app.stash_win = None
