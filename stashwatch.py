@@ -513,6 +513,21 @@ class Watcher:
             tab["content"] = sorted((i["name"], i["qty"]) for i in tab["items"])
             self.version += 1
 
+    def reprice(self):
+        """Цены обновились (раз в час) — пересчитать уже разобранные вкладки, не разбирая их заново."""
+        with self.lock:
+            for tab in self.tabs.values():
+                for it in tab["items"]:
+                    p = self.catalog.price(it["name"])
+                    it["each"] = p.divine if p else 0.0
+                    it["priced"] = bool(p)
+                    it["divine"] = round(it["each"] * it["qty"], 5)
+                    if not it.get("learned") and it.get("score", 0) < 0.99:
+                        it["doubt"] = bool(p) and it["divine"] >= DOUBT_DIV and (
+                            it.get("margin", 1.0) < DOUBT_MARGIN or it.get("category") in UNSURE_CATS)
+                tab["divine"] = sum(i["divine"] for i in tab["items"])
+            self.version += 1
+
     def result(self, key, snap, panel, hits, sec, mode="full"):
         occ = [h for h in hits if h.occupied]
         rate = self.catalog.ex_per_div

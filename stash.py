@@ -72,6 +72,10 @@ class Catalog:
         self.by_name = {norm(p["name"]): Price(**p) for p in data["items"]}
         return self
 
+    def refresh_from(self, other):
+        """Подменить цены свежими (другой Catalog той же лиги) — одним присваиванием, без остановки разбора."""
+        self.by_name, self.ex_per_div, self.updated = other.by_name, other.ex_per_div, other.updated
+
     def _download(self, pf):
         from concurrent.futures import ThreadPoolExecutor
         out, rate, need = [], 0.0, []

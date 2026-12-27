@@ -148,6 +148,23 @@ def test_tab_switch_under_mouse_hides_labels():
     finally:
         stashwatch.find_banner, stashwatch.tab_key = orig
 
+
+def test_reprice_updates_tabs():
+    """Цены обновились (раз в час) — разобранные вкладки пересчитываются без нового разбора."""
+    import threading
+    prices = {"Divine Orb": 1.0, "Chaos Orb": 0.01}
+    price = lambda n: types.SimpleNamespace(name=n, divine=prices[n]) if n in prices else None
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.version = threading.Lock(), 0
+    w.catalog = types.SimpleNamespace(price=price)
+    w.tabs = {"k": dict(items=[dict(name="Divine Orb", category="Currency", qty=10, each=1.0, divine=10.0, margin=0.3,
+                                    score=0.8, doubt=False),
+                               dict(name="Chaos Orb", category="Currency", qty=100, each=0.01, divine=1.0, margin=0.3,
+                                    score=0.8, doubt=False)], divine=11.0)}
+    prices["Divine Orb"], prices["Chaos Orb"] = 1.0, 0.02
+    w.reprice()
+    assert abs(w.tabs["k"]["divine"] - 12.0) < 1e-9 and w.version == 1
+
 def test_imread_imwrite_non_ascii_path():
     """Папка пользователя с кириллицей: cv2.imread/imwrite на Windows её не открывают — свои imread/imwrite."""
     import tempfile

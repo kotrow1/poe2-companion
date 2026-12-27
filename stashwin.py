@@ -327,7 +327,27 @@ class StashWindow:
             self.error = str(e)
             self.log(f"STASH engine failed: {e}\n{traceback.format_exc()}")
             return
+        threading.Thread(target=self.price_loop, args=(league, gen), daemon=True).start()
         self.grab_loop(gen)
+
+    def price_loop(self, league, gen):
+        """Цены poe.ninja меняются (за ночь — заметно): раз в час скачиваем заново и пересчитываем вкладки."""
+        while self.running and gen == self.gen:
+            age = time.time() - (self.catalog.updated or time.time())
+            for _ in range(int(max(60, stash.PRICE_TTL - age))):     # ровно через час после скачивания
+                if not self.running or gen != self.gen:
+                    return
+                time.sleep(1)
+            try:
+                fresh = stash.Catalog(os.path.join(self.app.app_dir, "prices"), league, log=self.log).load(refresh=True)
+                if sum(1 for p in fresh.by_name.values() if p.divine > 0) < 20 or gen != self.gen:
+                    continue                             # не скачалось / почти пусто — остаёмся на прежних ценах
+                self.catalog.refresh_from(fresh)
+                if self.watcher:
+                    self.watcher.reprice()
+                self.log(f"PRICES refreshed: 1 div = {fresh.ex_per_div:.1f} ex")
+            except Exception as e:
+                self.log(f"PRICES refresh failed: {e}")
 
     def grab_loop(self, gen):
         """Кадры окна игры -> наблюдатель (только чтение экрана)."""
@@ -403,6 +423,8 @@ class StashWindow:
             if queued:
                 st += " · " + t("разбираю вкладок: {n}", n=queued)
             st += " · " + t("1 div = {ex} ex", ex=fmt(rate, 0))
+            if self.catalog.updated:
+                st += " · " + t("цены от {hm}", hm=time.strftime("%H:%M", time.localtime(self.catalog.updated)))
             if self.note:
                 st = self.note + " · " + st
             if getattr(self, "learned", None):
