@@ -262,13 +262,18 @@ class Watcher:
             try:
                 hits, mode = None, "full"
                 slots = self.key_slots.get(key) or (self.maps.get(lay) if self.maps else None)
-                if slots and not self._changed_outside(key, panel, slots):
+                if slots:
+                    # что-то изменилось вне ячеек карты (новая стопка на пустом месте? или просто оверлей Discord,
+                    # анимация фона) — всё равно сразу показываем сверку по карте, а полный разбор — в фоне
+                    outside = self._changed_outside(key, panel, slots)
                     hits = self.scanner.verify(panel, slots)
                     if hits is not None:
                         mode = "fast"
+                        if outside:
+                            self.full_done.discard(key)
                         if key not in self.full_done:
                             with self.lock:
-                                self.bg[key] = (panel, snap, lay, hi, k)   # разок за сеанс — полный разбор в фоне
+                                self.bg[key] = (panel, snap, lay, hi, k)   # полный разбор в фоне
                     else:
                         self.log(f"STASH tab={key}: map does not fit — full scan")
                 if hits is None:
@@ -335,7 +340,7 @@ class Watcher:
             diff[max(0, y - 16):y + s + 6, max(0, x - 12):x + s + 6] = 0     # значок и цифры над ним
         n = int(diff.sum())
         if n > OUTSIDE_PIX:
-            self.log(f"STASH tab={key}: {n} px changed outside known slots — full scan")
+            self.log(f"STASH tab={key}: {n} px changed outside known slots — full scan in background")
             return True
         return False
 
