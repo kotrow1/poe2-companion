@@ -205,6 +205,25 @@ def test_tab_without_stacks_is_not_counted():
         assert any("not counted" in m for m in logs)
 
 
+def test_tier_numeral_corner_ignored():
+    """Тиры одной сферы (одинаковый значок): игра рисует римскую III в правом нижнем углу — этот угол шаблона не
+    сравнивается; у одиночного предмета угол остаётся."""
+    with tempfile.TemporaryDirectory() as d:
+        prices = make_icons(d, 3)
+        tier = types.SimpleNamespace(name="Perfect Item 0", category="Currency", divine=1.0, id="perfect-item-0",
+                                     icon=prices[0].icon)
+        sc = stashscan.Scanner(prices + [tier])
+        s = sc.size
+        y, x = int(s * stashscan.TIER_Y) + 2, int(s * stashscan.TIER_X) + 2
+        by = {p.name: fm for p, _f, fm, *_ in sc.t}
+        assert by["Item 0"][y:, x:].sum() == 0 and by["Perfect Item 0"][y:, x:].sum() == 0
+        assert by["Item 1"][y:, x:].sum() > 0
+        img = panel_with(sc, {(30, 30): sc.index["Item 0"]})
+        cv2.putText(img, "III", (30 + x - 2, 30 + s - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 2)
+        hit = [h for h in sc.scan(img) if h.occupied]
+        assert hit and hit[0].name in ("Item 0", "Perfect Item 0") and hit[0].score > 0.9
+
+
 def test_imread_imwrite_non_ascii_path():
     """Папка пользователя с кириллицей: cv2.imread/imwrite на Windows её не открывают — свои imread/imwrite."""
     import tempfile

@@ -56,6 +56,9 @@ def snapshot_key(img):
     return hashlib.sha1((small // 8).tobytes()).hexdigest()[:16]
 
 
+TIER_Y, TIER_X = 0.66, 0.62      # угол с римской цифрой тира (доли ячейки): строки ниже TIER_Y, столбцы правее TIER_X
+
+
 def _tier_base(item_id):
     m = re.match(r"(greater|perfect)-(.+)", item_id)
     return (m.group(1), m.group(2)) if m else ("", item_id)
@@ -92,6 +95,15 @@ class Scanner:
         for group in seen.values():
             for p in group:
                 self.same[p.name] = group
+        # тиры одной сферы (одинаковая картинка): игра рисует поверх значка римскую II / III в правом нижнем углу,
+        # на значках poe.ninja её нет — этот угол не сравниваем (Perfect Chaos 0.62 -> 0.71, Perfect Transmutation
+        # 0.68 -> 0.80 на снимках 28.12; у одиночных предметов угол оставляем — там это часть значка)
+        for i, (p, full, fm, half, hm) in enumerate(self.t):
+            if len(self.same.get(p.name, ())) > 1:
+                fm, hm = fm.copy(), hm.copy()
+                fm[int(size * TIER_Y):, int(size * TIER_X):] = 0
+                hm[int(h * TIER_Y):, int(h * TIER_X):] = 0
+                self.t[i] = (p, full, fm, half, hm)
 
     def scan(self, img):
         """img — BGR снимок панели стэша. -> [Hit] (и занятые, и пустые — у пустых occupied=False)."""
