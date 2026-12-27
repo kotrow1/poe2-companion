@@ -440,7 +440,11 @@ class App:
         lbl.pack(anchor="w")
         state = {"done": 0, "total": 0}
 
+        t_start = time.time()
+
         def progress(done, total):
+            if done // 10_485_760 != state["done"] // 10_485_760:   # каждые 10 МБ — в журнал (скорость скачивания)
+                LOG.info("UPDATE %.0f / %.0f MB, %.0f s", done / 1048576, total / 1048576, time.time() - t_start)
             state["done"], state["total"] = done, total
 
         def tick():
