@@ -19,7 +19,7 @@ import zipfile
 from i18n import t
 from paths import APP_DIR, FROZEN
 
-VERSION = "0.10.1"
+VERSION = "0.10.2"
 REPO = "kotrow1/poe2-companion"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 DONATE_URL = "https://www.donationalerts.com/r/kotrow1"     # «Buy me a coffee» (DonationAlerts автора)
