@@ -566,6 +566,11 @@ def main():
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:
         pass
+    try:                                   # своя группа на панели задач (иначе при запуске из исходников — значок Python)
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("kotrow.PoE2Companion")
+    except Exception:
+        pass
     if "--selftest" in sys.argv:
         sys.exit(selftest())
     if FROZEN:

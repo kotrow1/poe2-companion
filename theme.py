@@ -19,7 +19,23 @@ ROW_ALT = "#171c25"     # чередование строк таблицы
 FONT = ("Segoe UI", 10)
 
 
+def set_icon(root):
+    """Своя иконка у всех окон (заголовок, Alt+Tab): data/icon.png — из tools/make_icon.py; у exe ещё --icon."""
+    import os
+    import sys
+    import tkinter as tk
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(base, "data", "icon.png")
+    try:
+        img = tk.PhotoImage(master=root, file=path)
+        root.iconphoto(True, img)          # True — и для всех окон, созданных позже
+        root._app_icon = img               # не дать сборщику мусора удалить картинку
+    except Exception:
+        pass
+
+
 def apply(root):
+    set_icon(root)
     s = ttk.Style(root)
     s.theme_use("clam")
     s.configure(".", background=BG, foreground=TEXT, fieldbackground=FIELD, bordercolor=BORDER, lightcolor=BG,

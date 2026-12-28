@@ -58,7 +58,7 @@ jobs:
       - name: Сборка
         run: >
           pyinstaller --noconfirm --onefile --windowed --name PoE2Companion --version-file version_info.txt
-          --collect-all winrt --add-data "data/route.json;data" --add-data "data/digits.json;data" --add-data "data/stash_banner.png;data"
+          --collect-all winrt --add-data "data/route.json;data" --add-data "data/digits.json;data" --add-data "data/stash_banner.png;data" --add-data "data/icon.png;data" --icon data/icon.ico
           app.py
       - name: Самопроверка exe
         shell: pwsh

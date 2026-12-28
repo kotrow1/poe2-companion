@@ -27,6 +27,7 @@
 | `rewards.py` | Цены на панели наград экспедиции (OCR текста строк), см. «Награды экспедиции» |
 | `economy.py`, `econwin.py` | Вкладка «Экономика»: дорожает/дешевеет (sparkline poe.ninja), история цены позиции (details), см. «Экономика» |
 | `stashstore.py` | Снимки вкладок стэша на диске и история стоимости (`stash_data/`) |
+| `data/icon.ico`, `data/icon.png`, `tools/make_icon.py` | Иконка (своя, без ассетов игры: кристалл в золотом кольце + зелёная стрелка; ≤ 32 px — без стрелки), 0.10.2. exe — `--icon`, окна — `theme.set_icon` (`iconphoto`), панель задач — AppUserModelID |
 | `tests/` | `test_core.py` (лог, маршрут, уровни, таймер, заметки, кампания/эндгейм), `test_rewards.py`, `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_store.py`, `test_economy.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
 
 Пользовательское (не в git, обновление не трогает): `config.json`, `companion.log`, `prices/`, `stash_debug/`,
