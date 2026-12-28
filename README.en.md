@@ -40,3 +40,5 @@ clicks anything in the game**, doesn't read game memory and doesn't change game 
 - English game client.
 - Game rules: GGG doesn't review or approve third-party tools. Use it at your own risk.
 - The Chaos Orb picture in the app icon is Path of Exile 2 art © Grinding Gear Games. This is a non-commercial fan tool, not affiliated with GGG.
+
+☕ Support the author: [Buy me a coffee — DonationAlerts](https://www.donationalerts.com/r/kotrow1)

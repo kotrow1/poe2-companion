@@ -55,6 +55,9 @@ def apply(root):
           lightcolor=[("active", HOVER)], darkcolor=[("active", HOVER)], bordercolor=[("active", ACCENT)])
     s.configure("Accent.TButton", background="#24507e", lightcolor="#24507e", darkcolor="#24507e", bordercolor=ACCENT)
     s.map("Accent.TButton", background=[("pressed", "#1d4168"), ("active", "#2d6299")])
+    s.configure("Coffee.TButton", background="#3a2e16", lightcolor="#3a2e16", darkcolor="#3a2e16", bordercolor=GOLD,
+                foreground=GOLD)
+    s.map("Coffee.TButton", background=[("pressed", "#2c2311"), ("active", "#4a3b1c")])
 
     for w in ("TCheckbutton", "TRadiobutton"):
         s.configure(w, background=BG, foreground=TEXT, indicatorbackground=FIELD, indicatorforeground=TEXT,

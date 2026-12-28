@@ -146,6 +146,8 @@ class App:
                                cursor="hand2")
         self.about.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
         self.about.bind("<Button-1>", lambda e: webbrowser.open(updater.RELEASES_URL))
+        ttk.Button(f, text="☕ Buy me a coffee", style="Coffee.TButton",
+                   command=lambda: webbrowser.open(updater.DONATE_URL)).grid(row=4, column=2, sticky="e", pady=(12, 0))
 
     def start_acts(self):
         try:
@@ -376,6 +378,8 @@ class App:
         ttk.Button(links, text=t("Сообщить об ошибке"), command=lambda: webbrowser.open(updater.ISSUES_URL)).pack(
             side="left", padx=(8, 0))
         ttk.Button(links, text=t("Журнал"), command=self.open_diag).pack(side="left", padx=(8, 0))
+        ttk.Button(links, text="☕ Buy me a coffee", style="Coffee.TButton",
+                   command=lambda: webbrowser.open(updater.DONATE_URL)).pack(side="left", padx=(8, 0))
 
     def change_lang(self, label):
         code = next(c for c, n in i18n.LANGS.items() if n == label)
