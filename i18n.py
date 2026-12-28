@@ -79,6 +79,7 @@ EN = {
     "Сбросить таймер": "Reset timer",
     "Журнал": "Log",
     "Показать в папке": "Show in folder",
+    "Окно «Стэш» поверх других окон": "Keep the Stash window on top",
     "Ritual (омены)": "Ritual (omens)",
     "Вкладка «Экономика» в окне «Стэш»: что сильнее всего дорожает и дешевеет на poe.ninja за сутки или неделю, с фильтром по категории и объёму торгов (или только то, что есть у тебя). Клик по позиции — график её цены с начала лиги в div / ex / chaos, объём торгов и сколько стоила твоя стопка тогда и сейчас.": "The “Economy” tab of the Stash window: biggest risers and fallers on poe.ninja over a day or a week, filtered by category and trade volume (or only what you own). Click an item for its price chart since league start in div / ex / chaos, trade volume and what your stack was worth then and now.",
     "{d} дн. на poe.ninja: было {a} → сейчас {b} ({c}) · мин {lo} · макс {hi} · торгов за сутки ~{v} div": "{d} days on poe.ninja: was {a} → now {b} ({c}) · min {lo} · max {hi} · daily volume ~{v} div",

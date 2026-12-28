@@ -175,7 +175,7 @@ class App:
             return
         win = self.settings_win = tk.Toplevel(self.root)
         win.title(t("Настройки") + " — PoE2 Companion")
-        win.attributes("-topmost", True)
+        win.after(50, lambda: (win.lift(), win.focus_force()))   # обычное окно (не поверх игры), но открыться — сверху
         win.geometry("840x640")
         win.minsize(720, 440)
         side = ttk.Frame(win, style="Side.TFrame", padding=(0, 10))
@@ -240,16 +240,21 @@ class App:
         head(f, "Стэш", t("Панель стэша программа находит сама по надписи «STASH» (любое разрешение)."))
         v_ov = tk.BooleanVar(value=self.cfg.get("stash_overlay", True))
         v_dbg = tk.BooleanVar(value=self.cfg.get("stash_debug2", False))
+        v_top = tk.BooleanVar(value=self.cfg.get("stash_on_top", False))
 
         def set_flags():
             self.cfg["stash_overlay"], self.cfg["stash_debug2"] = v_ov.get(), v_dbg.get()
+            self.cfg["stash_on_top"] = v_top.get()
             save_config(self.cfg)
             if self.stash():
                 self.stash_win.set_debug(v_dbg.get())
+                self.stash_win.set_on_top(v_top.get())
         ttk.Checkbutton(f, text=t("Цены на ячейках"), variable=v_ov, command=set_flags).grid(
             row=2, column=0, columnspan=3, sticky="w", pady=3)
         ttk.Checkbutton(f, text=t("Сохранять снимки для отладки"), variable=v_dbg, command=set_flags).grid(
             row=3, column=0, columnspan=3, sticky="w", pady=3)
+        ttk.Checkbutton(f, text=t("Окно «Стэш» поверх других окон"), variable=v_top, command=set_flags).grid(
+            row=6, column=0, columnspan=3, sticky="w", pady=3)
         msg2 = ttk.Label(f, text="", style="Hint.TLabel", wraplength=540)
         msg2.grid(row=5, column=0, columnspan=3, sticky="w")
 

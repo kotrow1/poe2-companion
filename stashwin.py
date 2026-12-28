@@ -93,7 +93,7 @@ class StashWindow:
         self.win = tk.Toplevel(app.root)
         self.win.title(t("Стэш"))
         self.win.geometry("560x480")
-        self.win.attributes("-topmost", True)
+        self.win.attributes("-topmost", bool(self.cfg.get("stash_on_top", False)))   # по умолчанию — обычное окно
         self.watcher, self.catalog, self.error, self.loading, self.learned = None, None, "", None, None
         self.running = True
         self.price_now = threading.Event()                  # «обновить цены сейчас»
@@ -898,6 +898,9 @@ class StashWindow:
                 self.history.save()
             self.draw_chart()
             self.log("STASH reset (tabs and value history)")
+
+    def set_on_top(self, on):
+        self.win.attributes("-topmost", bool(on))
 
     def hide(self):
         """Крестик окна «Стэш» только прячет окно: захват экрана, ценники на ячейках и награды экспедиции работают
