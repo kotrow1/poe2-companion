@@ -1,5 +1,7 @@
-"""Иконка PoE2 Companion: своя сфера хаоса (золотой шар с тёмным вихрем — нарисовано с нуля, не ассет игры)
-и лента «COMPANION». До 64 px — только сфера (надпись не читается). Запуск: python tools/make_icon.py data"""
+"""Иконка PoE2 Companion: значок сферы хаоса PoE 2 (data/chaos_orb.png — арт Grinding Gear Games, с poe.ninja,
+108×108; используем некоммерчески, решение пользователя 28.12.2026) в золотой рамке + лента «COMPANION».
+До 64 px — только сфера (надпись не читается). Запуск: python tools/make_icon.py data"""
+import os
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -46,41 +48,6 @@ def frame(img, pad=20, radius=200, width=36):
     return img
 
 
-def chaos_orb(cx, cy, r):
-    """Золотой шар с закрученным тёмным вихрем внутри (своя трактовка сферы хаоса)."""
-    dx, dy = (xx - cx) / r, (yy - cy) / r
-    d = np.hypot(dx, dy)
-    th = np.arctan2(dy, dx)
-    inside = d <= 1
-    # свечение
-    glow = np.clip(1 - (d - 1) / 0.5, 0, 1) ** 2 * (d > 1)
-    out = np.zeros((N, N, 4), np.float32)
-    out[..., 0], out[..., 1], out[..., 2], out[..., 3] = 255, 170, 60, glow * 140
-    # золото: свет сверху-слева, тень к краю
-    light = np.clip(1 - np.hypot(dx + 0.35, dy + 0.4) / 1.55, 0, 1) ** 1.1
-    gold = np.stack([110 + 145 * light, 62 + 150 * light, 14 + 110 * light ** 1.5], -1)
-    # вихрь: спиральные рукава к центру, темнее в середине
-    arms = 0.5 + 0.5 * np.sin(3 * th + 7.5 * np.log(d + 0.06))
-    depth = np.clip(1 - d / 0.78, 0, 1)
-    dark = np.clip(arms ** 2.2 * (0.25 + 0.95 * depth) + depth ** 2.5 * 0.9, 0, 1)
-    vortex = gold * (1 - 0.88 * dark[..., None]) + np.array([40, 10, 0]) * dark[..., None] * 0.2
-    # светлые гребни между рукавами
-    ridge = np.clip((arms - 0.85) / 0.15, 0, 1) * (1 - depth) * (d < 0.95)
-    vortex = vortex * (1 - ridge[..., None]) + np.array([255, 236, 170]) * ridge[..., None]
-    edge = np.clip((d - 0.8) / 0.2, 0, 1)
-    vortex = vortex * (1 - 0.5 * edge[..., None])
-    for i in range(3):
-        out[..., i] = np.where(inside, vortex[..., i], out[..., i])
-    out[..., 3] = np.where(inside, 255, out[..., 3])
-    img = rgba(out)
-    # ободок и блик
-    d2 = ImageDraw.Draw(img)
-    d2.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(80, 46, 10, 255), width=int(r * 0.04))
-    hl = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    ImageDraw.Draw(hl).ellipse([cx - r * 0.62, cy - r * 0.78, cx - r * 0.08, cy - r * 0.42], fill=(255, 255, 240, 150))
-    return Image.alpha_composite(img, hl.filter(ImageFilter.GaussianBlur(r * 0.08)))
-
-
 def ribbon(img, text, cy, h=150):
     """Золотая лента с надписью — «компаньон»."""
     x0, x1 = 70, N - 70
@@ -111,10 +78,18 @@ def ribbon(img, text, cy, h=150):
 
 def draw(simple):
     img, m = background()
-    if simple:
-        img = Image.alpha_composite(img, chaos_orb(N / 2, N / 2, 380))
-    else:
-        img = Image.alpha_composite(img, chaos_orb(N / 2, N * 0.41, 300))
+    orb = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "chaos_orb.png"))
+    orb = orb.convert("RGBA")
+    orb = orb.crop(orb.getbbox())
+    s = 800 if simple else 640
+    w, h = int(orb.size[0] * s / max(orb.size)), int(orb.size[1] * s / max(orb.size))
+    o = orb.resize((w, h), Image.LANCZOS)
+    glow = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    gy = (N - h) // 2 if simple else 64
+    ImageDraw.Draw(glow).ellipse([(N - w) // 2, gy, (N + w) // 2, gy + h], fill=(255, 190, 90, 90))
+    img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(60)))
+    img.alpha_composite(o, ((N - w) // 2, gy))
+    if not simple:
         img = ribbon(img, "COMPANION", N * 0.81)
     a = np.array(img)
     a[..., 3] = np.minimum(a[..., 3], np.array(m))
