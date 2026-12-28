@@ -78,6 +78,10 @@ sv-ttk убран (requirements, `--collect-data`). Новые окна — то
   `prices/details/` на час (`DETAILS_TTL`), нет сети — прошлый кэш. У Divine Orb пары divine нет — в div всегда 1.
   График (`econwin.EconomyPage.draw`): линия цены, столбики объёма, было/сейчас/мин/макс, «Твои N шт: было → сейчас».
   Валюта графика `cfg.econ_unit`; фильтры — `econ_period/econ_cat/econ_min_volume/econ_mine`. Журнал `ECONOMY …`.
+- Категории — как у poe.ninja (= вкладки стэша в игре: все омены, в т.ч. «бездновые» Necromancy/Abyssal Echoes, лежат
+  во вкладке Ritual — подтверждено журналом пользователя). Исключение (`economy.group`, 0.10.1): саги Экспедиции
+  (Medved/Olroth/Uhtred/Vorana's Saga) poe.ninja кладёт в Ritual — у нас в Expedition. В списке Ritual подписан
+  «Ritual (омены)» (`econwin.CAT_LABEL`). Пользователь 28.12 жаловался, что в Ritual «абиссы и экспедиция».
 - Важно: у тонких позиций пары расходятся (Idol of Greust 28.12: sparkline +3934%, история в div +448%, в chaos
   +2927%) — sparkline poe.ninja считается по своей паре; у ликвидных (Chaos, Exalted) совпадает. Тесты —
   `tests/test_economy.py` (синтетические ответы poe.ninja).

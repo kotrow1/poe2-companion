@@ -11,11 +11,15 @@ import theme
 from i18n import t
 
 CATS = ("", ) + stash.CATEGORIES
+CAT_LABEL = {"Ritual": "Ritual (омены)", "SoulCores": "Soul Cores", "UncutGems": "Uncut Gems",
+             "LineageSupportGems": "Lineage Gems"}
 UNIT_LABEL = {"divine": "div", "exalted": "ex", "chaos": "chaos"}
 
 
 def fmt_price(v, unit):
-    if v >= 100:
+    if v <= 0:
+        s = "0"
+    elif v >= 100:
         s = f"{v:,.0f}".replace(",", " ")
     elif v >= 10:
         s = f"{v:.1f}"
@@ -53,9 +57,11 @@ class EconomyPage:
                             style="Seg.TRadiobutton").pack(side="left", padx=(4, 0))
         ttk.Label(flt, text=t("Категория")).pack(side="left", padx=(16, 6))
         self.v_cat = tk.StringVar(value=self.cfg.get("econ_cat", ""))
-        names = [t("Все")] + list(stash.CATEGORIES)
+        self.cat_keys = {t("Все"): ""}
+        self.cat_keys.update({t(CAT_LABEL.get(c, c)): c for c in stash.CATEGORIES})
+        names = list(self.cat_keys)
         self.cb_cat = ttk.Combobox(flt, values=names, state="readonly", width=16)
-        self.cb_cat.set(self.v_cat.get() or t("Все"))
+        self.cb_cat.set(next((k for k, v in self.cat_keys.items() if v == self.v_cat.get()), t("Все")))
         self.cb_cat.bind("<<ComboboxSelected>>", lambda e: self.changed())
         self.cb_cat.pack(side="left")
         ttk.Label(flt, text=t("Торгов в сутки от, div")).pack(side="left", padx=(16, 6))
@@ -116,8 +122,7 @@ class EconomyPage:
 
     # ---------- данные ----------
     def changed(self):
-        cat = self.cb_cat.get()
-        self.cfg["econ_cat"] = "" if cat == t("Все") else cat
+        self.cfg["econ_cat"] = self.cat_keys.get(self.cb_cat.get(), "")
         self.cfg["econ_period"] = self.v_period.get()
         self.cfg["econ_mine"] = self.v_mine.get()
         try:
@@ -240,7 +245,7 @@ class EconomyPage:
         if hi - lo < 1e-12:
             lo, hi = lo * 0.95, hi * 1.05 + 1e-9
         span = hi - lo
-        lo, hi = lo - span * 0.08, hi + span * 0.08
+        lo, hi = max(0.0, lo - span * 0.08), hi + span * 0.08
         plot_b = H - pad_b - vol_h - 6
         x = lambda tt: pad_l + (W - pad_l - pad_r) * (tt - t0) / max(1.0, t1 - t0)
         y = lambda v: pad_t + (plot_b - pad_t) * (1 - (v - lo) / (hi - lo))
@@ -261,8 +266,8 @@ class EconomyPage:
         for tt, r, _v in pts:
             cv.create_oval(x(tt) - 2, y(r) - 2, x(tt) + 2, y(r) + 2, fill=theme.ACCENT, outline="")
         step = max(1, len(pts) // 6)
-        for tt, _r, _v in pts[::step]:
-            cv.create_text(x(tt), H - 2, text=time.strftime("%d.%m", time.localtime(tt)), anchor="s",
+        for i, (tt, _r, _v) in enumerate(pts[::step]):
+            cv.create_text(x(tt), H - 2, anchor="sw" if i == 0 else "s", text=time.strftime("%d.%m", time.localtime(tt)),
                            fill=theme.DIM, font=("Segoe UI", 8))
         cv.create_text(W - pad_r + 6, H - pad_b - vol_h / 2, text=t("объём"), anchor="w", fill=theme.DIM,
                        font=("Segoe UI", 8))

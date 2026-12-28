@@ -40,6 +40,12 @@ def test_movers_volume_category_and_mine():
     assert [p.name for p, _ in up] == ["Thin"] and [p.name for p, _ in down] == ["Down"]
 
 
+def test_sagas_are_expedition():
+    cat = catalog(P("Medved's Saga", 50, [0, 50], category="Ritual"), P("Omen of Light", 30, [0, 30], category="Ritual"))
+    assert [p.name for p, _ in economy.movers(cat, "7d", category="Ritual")[0]] == ["Omen of Light"]
+    assert [p.name for p, _ in economy.movers(cat, "7d", category="Expedition")[0]] == ["Medved's Saga"]
+
+
 def test_mine_from_tabs():
     tabs = {"a": dict(items=[dict(name="Divine Orb", qty=3), dict(name="Chaos Orb", qty=10)]),
             "b": dict(items=[dict(name="Divine Orb", qty=2)]), "w": dict(items=[], skip=True)}

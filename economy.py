@@ -31,12 +31,20 @@ def change(price, period="7d"):
     return (b / a - 1) * 100 if a > 0 else None
 
 
+def group(p):
+    """Категория для фильтра «Экономики». Берём категорию poe.ninja (= вкладка стэша в игре: все омены, в т.ч. от
+    Бездны, лежат во вкладке Ritual), кроме саг Экспедиции (Medved/Olroth/Uhtred/Vorana) — poe.ninja кладёт их в Ritual."""
+    if p.category == "Ritual" and p.name.endswith("'s Saga"):
+        return "Expedition"
+    return p.category
+
+
 def movers(catalog, period="7d", category="", min_volume=MIN_VOLUME_DIV, mine=None, top=TOP_N):
     """-> (дорожает, дешевеет): [(Price, изменение %)] по убыванию силы изменения.
     mine — {название: штук} из стэша: если задано, только эти позиции (и без порога объёма)."""
     rows = []
     for p in catalog.by_name.values():
-        if p.divine <= 0 or (category and p.category != category):
+        if p.divine <= 0 or (category and group(p) != category):
             continue
         if mine is not None:
             if p.name not in mine:
