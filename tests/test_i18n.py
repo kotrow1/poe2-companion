@@ -82,7 +82,7 @@ def test_switch():
     i18n.set_lang("ru")
     assert i18n.t("Акт {n}", n=2) == "Акт 2"
     i18n.set_lang("xx")
-    assert i18n.LANG == "ru"
+    assert i18n.LANG == "en"
 
 
 if __name__ == "__main__":

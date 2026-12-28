@@ -3,28 +3,13 @@
 t("русский текст {x}", x=...) -> строка на текущем языке. Ключ — сам русский текст; перевод на
 английский — в EN. Нет перевода — показывается русский (и тест tests/test_i18n.py это ловит).
 """
-import ctypes
-import locale
-
-LANGS = {"ru": "Русский", "en": "English"}
-LANG = "ru"
+LANGS = {"en": "English", "ru": "Русский"}
+LANG = "en"                 # по умолчанию — английский (решение пользователя 28.12.2026), русский — в настройках
 
 
 def set_lang(lang):
     global LANG
-    LANG = lang if lang in LANGS else "ru"
-
-
-def detect():
-    """Язык Windows (или системы) при первом запуске: русский — ru, остальное — en."""
-    try:
-        return "ru" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x19 else "en"
-    except Exception:
-        pass
-    try:
-        return "ru" if (locale.getlocale()[0] or "").lower().startswith("ru") else "en"
-    except Exception:
-        return "ru"
+    LANG = lang if lang in LANGS else "en"
 
 
 def t(text, **kw):

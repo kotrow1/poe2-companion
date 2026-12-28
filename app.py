@@ -586,7 +586,7 @@ def main():
         updater.cleanup_old_exe()
     setup_diag_log()
     cfg = load_config()
-    i18n.set_lang(cfg.get("lang") or i18n.detect())
+    i18n.set_lang(cfg.get("lang") or "en")        # не выбран в настройках — английский
     root = tk.Tk()
     App(root, cfg)
     root.mainloop()

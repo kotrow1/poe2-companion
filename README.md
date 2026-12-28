@@ -1,46 +1,44 @@
 # PoE2 Companion
 
-**[English version](README.en.md)**
+**[Русская версия](README.ru.md)**
 
-**Оценка стэша Path of Exile 2 по ценам poe.ninja.** Открой стэш и переключай вкладки — программа сама узнаёт
-стопки, считает их и показывает стоимость прямо на ячейках.
+**Path of Exile 2 stash valuation with poe.ninja prices.** Open your stash and switch tabs — the program recognises
+the stacks, counts them and shows their value right on the slots.
 
-### [⬇ Скачать PoE2Companion.exe](https://github.com/kotrow1/poe2-companion/releases/latest/download/PoE2Companion.exe)
-Windows 10/11 · бесплатно · без установки
+### [⬇ Download PoE2Companion.exe](https://github.com/kotrow1/poe2-companion/releases/latest/download/PoE2Companion.exe)
+Windows 10/11 · free · no install
 
-## Что умеет
-- **Ценники на ячейках:** под каждой стопкой — её стоимость, под панелью — итог вкладки.
-- **Таблица стопок** по всем просмотренным вкладкам, итог по категориям.
-- **Подсказка при наведении:** наведи мышь на стопку — программа прочитает подсказку игры, исправит стопку и
-  запомнит ячейку.
-- **Награды экспедиции:** выдели список наград один раз (⚙ Настройки) — справа от каждой строки появится цена.
-- **Цены обновляются сами** (по умолчанию раз в час, настраивается) — итог пересчитывается без нового просмотра.
-- Любое разрешение (проверено 1920×1080 и 2560×1440), окно или «окно без рамки».
+## Features
+- **Prices on slots:** each stack's value under it, the tab total under the panel.
+- **A table of stacks** across all viewed tabs, with totals by category.
+- **Hover reading:** hover a stack and the program reads the game tooltip, fixes the stack and remembers the slot.
+- **Expedition rewards:** select the reward list once (⚙ Settings) and each row gets its price.
+- **Prices refresh by themselves** (hourly by default, configurable) — totals update without re-viewing tabs.
+- Any resolution (tested 1920×1080 and 2560×1440), windowed or borderless.
 
-## Помощник по актам
-Советы по текущей зоне поверх игры (по логу игры), следующая зона, таймер, свои заметки. Все 6 актов 1.0 с боссами и постоянными бонусами. Сам прячется, когда
-кампания пройдена, и показывается снова для нового персонажа. Выключается в настройках.
+## Act helper
+Zone tips over the game (from the game log), the next zone, a run timer and your notes. All 6 acts of 1.0 with bosses and permanent rewards. It hides itself once the
+campaign is done and shows again for a new character. Can be turned off in Settings.
 
-## Настройки (⚙)
-Разделы слева, как в Exiled Exchange 2: **Цены** (как часто обновлять, «Обновить цены сейчас»), **Стэш** (ценники на
-ячейках, снимки для отладки, «Показать найденную панель»), **Награды экспедиции**, **Помощник по актам**, **Общие**
-(язык), **О программе** («Проверить обновления», что нового, сообщить об ошибке, журнал). Обновления проверяются
-сами при запуске и каждые 6 часов.
+## Settings (⚙)
+Sections on the left, like Exiled Exchange 2: **Prices**, **Stash**, **Expedition rewards**, **Act helper**,
+**General** (language), **About** (“Check for updates”, what's new, report a bug, log). Updates are checked
+automatically at start and every 6 hours.
 
-## Как это работает
-Программа только смотрит на экран (снимки окна игры), читает лог игры `Client.txt` и показывает свои окна. **Она ничего не нажимает и не кликает
-в игре**, не читает память игры и не меняет её файлы. Ценники прозрачны для мыши.
+## How it works
+The program only looks at the screen (captures of the game window), reads the game log `Client.txt` and shows its own windows. **It never presses or
+clicks anything in the game**, doesn't read game memory and doesn't change game files. Labels are click-through.
 
-## Обратная связь
-- 💡 [Идеи и пожелания](https://github.com/kotrow1/poe2-companion/discussions/categories/ideas) — предложи, что добавить, голосуй за чужие идеи.
-- 💬 [Обсуждения](https://github.com/kotrow1/poe2-companion/discussions) — вопросы и всё остальное.
-- 🐞 [Сообщить об ошибке](https://github.com/kotrow1/poe2-companion/issues/new/choose) — приложи `companion.log`.
+## Feedback
+- 💡 [Ideas and requests](https://github.com/kotrow1/poe2-companion/discussions/categories/ideas) — suggest features, vote for others' ideas.
+- 💬 [Discussions](https://github.com/kotrow1/poe2-companion/discussions) — questions and everything else.
+- 🐞 [Report a bug](https://github.com/kotrow1/poe2-companion/issues/new/choose) — attach `companion.log`.
 
-## Важно
-- Бета: если что-то посчитано не так — включи «Сохранять снимки для отладки» и пришли `companion.log` и папку
-  `stash_debug`.
-- Клиент игры — английский.
-- Правила игры: GGG не проверяет и не одобряет сторонние программы. Пользоваться — на свой риск.
-- Значок сферы хаоса в иконке программы — арт игры Path of Exile 2 © Grinding Gear Games. Программа некоммерческая и с GGG не связана.
+## Notes
+- Beta: if something is counted wrong, turn on “Save snapshots for debugging” and send `companion.log` and the
+  `stash_debug` folder.
+- English game client.
+- Game rules: GGG doesn't review or approve third-party tools. Use it at your own risk.
+- The Chaos Orb picture in the app icon is Path of Exile 2 art © Grinding Gear Games. This is a non-commercial fan tool, not affiliated with GGG.
 
-☕ Поддержать автора: [Buy me a coffee — DonationAlerts](https://www.donationalerts.com/r/kotrow1)
+☕ Support the author: [Buy me a coffee — DonationAlerts](https://www.donationalerts.com/r/kotrow1)
