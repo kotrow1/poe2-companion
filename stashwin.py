@@ -891,8 +891,13 @@ class StashWindow:
                 cb.destroy()
             self.tab_vars.clear()
             self.watcher.last_snap_sig = None
+            self.watcher.alias.clear()
             stashstore.clear_state(self.store_paths(self.v_league.get())[0])
-            self.log("STASH reset")
+            if getattr(self, "history", None):  # и история: иначе график и прибыль/убыль — по старым вкладкам
+                self.history.points.clear()
+                self.history.save()
+            self.draw_chart()
+            self.log("STASH reset (tabs and value history)")
 
     def hide(self):
         """Крестик окна «Стэш» только прячет окно: захват экрана, ценники на ячейках и награды экспедиции работают
