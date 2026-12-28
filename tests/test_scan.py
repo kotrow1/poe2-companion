@@ -241,7 +241,7 @@ def _watcher_for_result(prices):
     price = lambda n: types.SimpleNamespace(name=n, category="Currency", divine=prices[n]) if n in prices else None
     w = stashwatch.Watcher.__new__(stashwatch.Watcher)
     w.lock, w.catalog, w.version, w.debug_dir = threading.Lock(), types.SimpleNamespace(price=price, ex_per_div=370), 0, None
-    w.tabs, w.tab_no, w.done_keys, w.key_slots = {}, {}, {}, {}
+    w.tabs, w.tab_no, w.done_keys, w.key_slots, w.alias = {}, {}, {}, {}, {}
     w.logs = []
     w.log = w.logs.append
     return w
@@ -283,6 +283,26 @@ def test_expensive_stack_spent_only_after_second_snapshot():
     assert {i["name"] for i in w.tabs["k"]["items"]} == {"Chaos Orb"}
     w.result("k", "s4", None, full, 0)
     assert abs(w.tabs["k"]["divine"] - (87 + 16 + 0.0005)) < 1e-6
+
+
+def test_same_tab_under_new_key_is_merged():
+    """Скрин 28.12: «2. Ritual», «12. Ritual», «20. Ritual» — одна вкладка под разными ключами (числа разные, поэтому
+    прежняя склейка «то же содержимое» не срабатывала). Те же предметы в тех же ячейках — склеиваем, номер прежний."""
+    w = _watcher_for_result({"Omen of Light": 18.0, "Omen of Abyssal Echoes": 2.1, "Preserved Rib": 0.02,
+                             "Omen of the Sovereign": 0.001})
+    def tab(q):
+        return [H("Omen of Light", 366, 484, 2), H("Omen of Abyssal Echoes", 58, 484, q),
+                H("Preserved Rib", 273, 331, 21), H("Omen of the Sovereign", 119, 484, 86)]
+    w.result("a", "s1", None, tab(3), 0)
+    w.result("other", "s2", None, [H("Omen of Light", 20, 20, 1), H("Preserved Rib", 80, 20, 5),
+                                   H("Omen of the Sovereign", 140, 20, 3)], 0)
+    w.result("b", "s3", None, tab(5), 0)
+    assert set(w.tabs) == {"b", "other"} and w.tab_no["b"] == 1 and w.alias == {"a": "b"}
+    assert any("same stacks" in m for m in w.logs)
+    # накопленные раньше дубли (сохранённое состояние) — склеиваются при загрузке, остаётся свежая
+    tabs = {"x": dict(w.tabs["b"], time=1), "y": dict(w.tabs["b"], time=2), "z": w.tabs["other"]}
+    no = {"x": 2, "y": 12, "z": 5}
+    assert stashwatch.dedupe(tabs, no) == {"x": "y"} and set(tabs) == {"y", "z"} and no["y"] == 2
 
 
 if __name__ == "__main__":

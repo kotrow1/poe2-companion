@@ -22,6 +22,7 @@ DIM_MEAN = 20.0                       # средняя яркость панел
 # Отрыв от следующего по похожести (Hit.margin) надёжнее самой похожести: у валюты, наполовину закрытой цифрами,
 # похожесть 0.67–0.8, но отрыв 0.15–0.37; у рун и эссенций (почти одинаковые значки) отрыв 0.001–0.1
 DOUBT_DIV = 2.0
+SAME_STACKS = 0.8          # доля совпавших стопок (имя + ячейка), чтобы две записи считать одной вкладкой
 UNREAD_BROKEN = 0.6        # доля стопок без числа, при которой кадр считаем испорченным
 GONE_CONFIRM_DIV = 0.5      # стопка дороже — «потрачена» только если её ячейка пуста на двух снимках подряд
                             # (журнал 28.12: Exalted / Vaal «spent» на одном снимке и вернулись через 3 с)
@@ -116,6 +117,38 @@ def changed_pixels(a, b):
     return int(np.count_nonzero(cv2.absdiff(a, b) > PIX_DIFF))
 
 
+def same_stacks(a, b, need=SAME_STACKS):
+    """Две записи вкладки — одна и та же вкладка: те же предметы в тех же ячейках (количества могут отличаться).
+    Две разные обычные вкладки с одинаковыми стопками на тех же местах почти не бывают, а специальная вкладка
+    каждого вида у игрока одна. Нужно не меньше 3 стопок с обеих сторон."""
+    a = [i for i in a if i.get("priced", True)]
+    b = [i for i in b if i.get("priced", True)]
+    if min(len(a), len(b)) < 3:
+        return False
+    hit = sum(any(j["name"] == i["name"] and abs(j["x"] - i["x"]) < 14 and abs(j["y"] - i["y"]) < 14 for j in b)
+              for i in a)
+    return hit >= need * max(len(a), len(b))
+
+
+def dedupe(tabs, tab_no, log=lambda *a: None):
+    """Склеить уже накопленные дубли (сохранённые вкладки прошлых версий): остаётся самая свежая запись."""
+    keys = sorted(tabs, key=lambda k: tabs[k].get("time", 0), reverse=True)
+    gone = {}                                 # склеенный ключ -> оставшийся
+    for i, k in enumerate(keys):
+        if k in gone or tabs[k].get("skip"):
+            continue
+        for o in keys[i + 1:]:
+            if o not in gone and not tabs[o].get("skip") and same_stacks(tabs[k]["items"], tabs[o]["items"]):
+                gone[o] = k
+                if o in tab_no and (k not in tab_no or tab_no[o] < tab_no[k]):
+                    tab_no[k] = tab_no[o]
+                    tabs[k]["no"] = tab_no[o]
+                log(f"STASH tab {o} is an older copy of {k} — merged")
+    for o in gone:
+        del tabs[o]
+    return gone
+
+
 class Watcher:
     """Принимает кадры окна игры (feed), сам решает, когда снять вкладку, и разбирает снимки в фоне.
     Результат по вкладкам — self.tabs: ключ -> dict(items, divine, time, name, hits)."""
@@ -141,6 +174,7 @@ class Watcher:
         self.q = queue.Queue()
         self.pending = {}            # ключ вкладки -> снимок, ещё не разобранный (берём последний)
         self.done_keys = {}          # ключ вкладки -> отпечаток последнего разобранного снимка
+        self.alias = {}              # склеенный ключ -> ключ, под которым вкладка живёт теперь
         self.tabs = {}
         self.tab_no = {}             # ключ вкладки -> номер по порядку появления (для подписи)
         self.version = 0             # растёт при каждом изменении результата — окну есть что перерисовать
@@ -219,6 +253,10 @@ class Watcher:
             return
         lay = layout_sig(panel)
         key = self._known_tab(key, tab, lay)
+        for _ in range(8):                    # вкладку склеили с другой записью — дальше она под тем ключом
+            if key not in getattr(self, "alias", {}):
+                break
+            key = self.alias[key]
         snap = stashscan.snapshot_key(panel)
         with self.lock:
             self.view_key, self.view_ok, self.view_tab, self.snap_loc = key, True, tab, loc
@@ -652,10 +690,21 @@ class Watcher:
                     div += carried["divine"]
                     self.log(f"STASH tab {key}: {it['qty']} x {it['name']} not visible — kept previous")
             content = sorted((i["name"], i["qty"]) for i in items)
-            for other, tab in list(self.tabs.items()):     # то же содержимое под другим ключом — та же вкладка
-                if other != key and content and tab.get("content") == content:
-                    del self.tabs[other]
-                    self.log(f"STASH tab {other} has the same content as {key} — merged")
+            for other, tab in list(self.tabs.items()):     # та же вкладка под другим ключом — склеить
+                if other == key or not content:
+                    continue
+                if tab.get("content") == content:
+                    why = "the same content"
+                elif same_stacks(items, tab["items"]):
+                    why = "the same stacks in the same slots"   # числа другие — потратили/добавили (дубли 28.12)
+                else:
+                    continue
+                del self.tabs[other]
+                self.alias[other] = key
+                self.alias.pop(key, None)
+                if key not in self.tab_no and other in self.tab_no:
+                    self.tab_no[key] = self.tab_no[other]      # номер в списке — прежний
+                self.log(f"STASH tab {other} has {why} as {key} — merged")
             if not skip:
                 self.tab_no.setdefault(key, len(self.tab_no) + 1)
             self.tabs[key] = dict(items=items, divine=div, time=time.time(), name=name, empty=len(hits) - len(occ),

@@ -590,6 +590,7 @@ class StashWindow:
             state, hist = self.store_paths(league)
             n = stashstore.load_state(state, w, log=self.log)
             if n:
+                w.alias.update(stashwatch.dedupe(w.tabs, w.tab_no, log=self.log))
                 w.reprice()                                     # стопки прошлого запуска — по сегодняшним ценам
                 self.log(f"STASH restored {n} tabs from {state}")
             self.history = stashstore.History(hist)

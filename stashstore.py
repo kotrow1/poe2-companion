@@ -59,6 +59,7 @@ def save_state(path, w):
             "tabs": tabs,
             "tab_no": dict(w.tab_no),
             "done_keys": dict(w.done_keys),
+            "alias": dict(getattr(w, "alias", {})),
             "key_slots": {k: [list(s) for s in v] for k, v in w.key_slots.items()},
             "labels": [{"key": k, "small": _arr(img), "width": int(width), "lay": _arr(lay)}
                        for k, img, width, lay in w.labels],
@@ -82,6 +83,8 @@ def load_state(path, w, log=print):
             w.tabs.update(tabs)
             w.tab_no.update({k: int(n) for k, n in data.get("tab_no", {}).items()})
             w.done_keys.update(data.get("done_keys", {}))
+            if hasattr(w, "alias"):
+                w.alias.update(data.get("alias", {}))
             for k, slots in data.get("key_slots", {}).items():
                 w.key_slots.setdefault(k, [tuple(s) for s in slots])
             known = {k for k, *_ in w.labels}
