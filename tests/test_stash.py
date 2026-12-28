@@ -33,7 +33,7 @@ Item Level: 80
 
 
 def catalog(d):
-    items = [dict(name="Exalted Orb", category="Currency", divine=0.001),
+    items = [dict(name="Exalted Orb", category="Currency", divine=0.001, change=None),
              dict(name="Greater Essence of Ice", category="Essences", divine=0.05)]
     with open(os.path.join(d, "prices_Standard.json"), "w", encoding="utf-8") as f:
         json.dump({"league": "Standard", "ex_per_div": 1000, "time": time.time(), "items": items}, f)

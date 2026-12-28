@@ -42,6 +42,10 @@ class Price:
     divine: float
     id: str = ""
     icon: str = ""          # путь к картинке в кэше (для распознавания с экрана)
+    change: float = None    # изменение цены за 7 дней, % (sparkline.totalChange poe.ninja)
+    spark: list = None      # изменение по дням за неделю, % от начала недели (sparkline.data)
+    volume: float = 0.0     # объём торгов за сутки, div
+    details: str = ""       # detailsId — страница позиции на poe.ninja (история цены)
 
 
 class Catalog:
@@ -59,6 +63,13 @@ class Catalog:
     def load(self, refresh=False):
         pf = self._file()
         fresh = os.path.isfile(pf) and time.time() - os.path.getmtime(pf) < PRICE_TTL
+        if fresh and not refresh:
+            try:                                       # кэш версий до 0.10.0 — без динамики цен: скачать заново
+                with open(pf, encoding="utf-8") as f:
+                    items = json.load(f).get("items") or [{}]
+                fresh = "change" in items[0]
+            except (OSError, ValueError):
+                fresh = False
         if refresh or not fresh:
             try:
                 self._download(pf)
@@ -69,7 +80,8 @@ class Catalog:
         with open(pf, encoding="utf-8") as f:
             data = json.load(f)
         self.ex_per_div, self.updated = data.get("ex_per_div", 0.0), data.get("time", 0.0)
-        self.by_name = {norm(p["name"]): Price(**p) for p in data["items"]}
+        fields = set(Price.__dataclass_fields__)
+        self.by_name = {norm(p["name"]): Price(**{k: v for k, v in p.items() if k in fields}) for p in data["items"]}
         return self
 
     def refresh_from(self, other):
@@ -87,7 +99,8 @@ class Catalog:
             # цены poe.ninja — в «основной» валюте лиги (обычно Divine, но бывает Chaos): переводим в Divine
             core = d.get("core", {})
             primary, rates = core.get("primary", "divine"), core.get("rates", {}) or {}
-            pv = {l["id"]: l.get("primaryValue") or 0.0 for l in d.get("lines", [])}
+            lines = {l["id"]: l for l in d.get("lines", [])}
+            pv = {k: l.get("primaryValue") or 0.0 for k, l in lines.items()}
             div_in_primary = 1.0 if primary == "divine" else (pv.get("divine") or
                                                               (1.0 / rates["divine"] if rates.get("divine") else 0.0))
             if not rate and div_in_primary and rates.get("exalted"):
@@ -99,7 +112,12 @@ class Catalog:
                 if url and not os.path.isfile(icon):
                     need.append((url, icon))
                 value = pv.get(it["id"], 0.0) / div_in_primary if div_in_primary else 0.0
-                out.append(dict(name=it["name"], category=cat, divine=value, id=it["id"], icon=icon))
+                ln = lines.get(it["id"], {})
+                sp = ln.get("sparkline") or {}
+                vol = (ln.get("volumePrimaryValue") or 0.0) / div_in_primary if div_in_primary else 0.0
+                out.append(dict(name=it["name"], category=cat, divine=value, id=it["id"], icon=icon,
+                                change=sp.get("totalChange"), spark=sp.get("data"), volume=round(vol, 4),
+                                details=it.get("detailsId") or ""))
         os.makedirs(os.path.join(self.dir, "icons"), exist_ok=True)
         done, failed = [0], [0]
 

@@ -25,7 +25,9 @@
 | `route.py` | Маршрут из `data/route.json`, советы, `level_advice`, `Splits` (таймер, `splits.json`), `Notes` (`notes.json`), `stage` (кампания/эндгейм) |
 | `data/route.json` | Зоны по актам: `name` (англ., как в логе), `name_ru`, `town`, `boss`, `tips {ru, en}`, `draft` |
 | `rewards.py` | Цены на панели наград экспедиции (OCR текста строк), см. «Награды экспедиции» |
-| `tests/` | `test_core.py` (лог, маршрут, уровни, таймер, заметки, кампания/эндгейм), `test_rewards.py`, `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
+| `economy.py`, `econwin.py` | Вкладка «Экономика»: дорожает/дешевеет (sparkline poe.ninja), история цены позиции (details), см. «Экономика» |
+| `stashstore.py` | Снимки вкладок стэша на диске и история стоимости (`stash_data/`) |
+| `tests/` | `test_core.py` (лог, маршрут, уровни, таймер, заметки, кампания/эндгейм), `test_rewards.py`, `test_scan.py`, `test_hover.py`, `test_stash.py`, `test_store.py`, `test_economy.py`, `test_i18n.py`, `test_updater.py` — без сети и Windows |
 
 Пользовательское (не в git, обновление не трогает): `config.json`, `companion.log`, `prices/`, `stash_debug/`,
 `learned_slots.json`, `slot_maps.json`, `stash_data/`, `notes.json`, `splits.json` (помощник по актам).
@@ -63,6 +65,22 @@ sv-ttk убран (requirements, `--collect-data`). Новые окна — то
   `stash_debug/…_rewards.png`); `overlay.RewardOverlay` — колонка справа от области.
 - Категория poe.ninja `Verisium` добавлена в `stash.CATEGORIES`. Тесты — `tests/test_rewards.py` (синтетика).
   Настоящий OCR панели не проверен — ждём строки `REWARDS` из журнала пользователя.
+
+## Экономика (0.10.0)
+Вкладка «Экономика» окна «Стэш» (`ttk.Notebook`: «Стэш» | «Экономика», просьба пользователя 28.12.2026).
+- Данные: в общем списке poe.ninja у позиции `sparkline` (`totalChange` — % за 7 дней, `data` — % по дням от начала
+  недели), `volumePrimaryValue` (торгов за сутки, в основной валюте), `detailsId` -> `stash.Price.change/spark/volume/
+  details` (старый кэш цен без них читается). 24 ч = из двух последних точек sparkline (`economy.change`).
+- `economy.movers` — топ `TOP_N` 15 вверх/вниз, фильтр категории, порог объёма `MIN_VOLUME_DIV` 2 div/сутки (иначе в
+  топе +900% у позиций, проданных пару раз), «только то, что есть в стэше» (`mine_from_tabs`, без порога объёма).
+- Клик -> `economy.history`: `economy/exchange/current/details?league=&type=<категория>&id=<detailsId>` (тот же
+  запрос, что сайт poe.ninja; без ключа), `pairs` divine/exalted/chaos — цена и объём по дням с начала лиги; кэш
+  `prices/details/` на час (`DETAILS_TTL`), нет сети — прошлый кэш. У Divine Orb пары divine нет — в div всегда 1.
+  График (`econwin.EconomyPage.draw`): линия цены, столбики объёма, было/сейчас/мин/макс, «Твои N шт: было → сейчас».
+  Валюта графика `cfg.econ_unit`; фильтры — `econ_period/econ_cat/econ_min_volume/econ_mine`. Журнал `ECONOMY …`.
+- Важно: у тонких позиций пары расходятся (Idol of Greust 28.12: sparkline +3934%, история в div +448%, в chaos
+  +2927%) — sparkline poe.ninja считается по своей паре; у ликвидных (Chaos, Exalted) совпадает. Тесты —
+  `tests/test_economy.py` (синтетические ответы poe.ninja).
 
 ## Помощник по актам (0.8.0)
 - `acts.ActHelper(root, cfg, save)` — создаётся в `App.__init__`; строка состояния в главном окне (`status()`),

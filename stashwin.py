@@ -117,7 +117,7 @@ class StashWindow:
     def build(self):
         """Окно в духе WealthyExile: карточки итогов сверху, слева вкладки и категории, справа таблица со значками."""
         import theme
-        self.win.geometry("1060x820")
+        self.win.geometry("1060x860")
         self.win.minsize(860, 640)
         f = ttk.Frame(self.win, padding=(12, 10))
         f.pack(fill="both", expand=True)
@@ -132,8 +132,18 @@ class StashWindow:
         self.status = ttk.Label(top, text=t("Загружаю цены и значки…"), style="Hint.TLabel")
         self.status.pack(side="left", padx=(12, 0))
 
+        # две вкладки: «Стэш» (подсчёт) и «Экономика» (что дорожает/дешевеет на poe.ninja)
+        nb = ttk.Notebook(f)
+        nb.pack(fill="both", expand=True, pady=(10, 0))
+        page = ttk.Frame(nb)
+        nb.add(page, text=t("Стэш"))
+        import econwin
+        self.econ = econwin.EconomyPage(nb, self)
+        nb.add(self.econ.f, text=t("Экономика"))
+        self.nb = nb
+
         # карточки итогов
-        cards = ttk.Frame(f)
+        cards = ttk.Frame(page)
         cards.pack(fill="x", pady=(10, 10))
         for i in range(4):
             cards.columnconfigure(i, weight=(2 if i == 0 else 1), uniform="c")
@@ -160,7 +170,7 @@ class StashWindow:
         self.card_time = ttk.Label(c, text="", style="CardHint.TLabel")
         self.card_time.pack(anchor="w")
 
-        graph = ttk.Frame(f, style="Card.TFrame", padding=(12, 8))
+        graph = ttk.Frame(page, style="Card.TFrame", padding=(12, 8))
         graph.pack(fill="x", pady=(0, 10))
         side_g = ttk.Frame(graph, style="Card.TFrame")
         side_g.pack(side="right", fill="y", padx=(12, 0))
@@ -186,7 +196,9 @@ class StashWindow:
         self.chart.pack(side="left", fill="both", expand=True)
         self.chart.bind("<Configure>", self.draw_chart)
 
-        body = ttk.Frame(f)
+        bot = ttk.Frame(page)
+        bot.pack(side="bottom", fill="x", pady=(8, 0))
+        body = ttk.Frame(page)
         body.pack(fill="both", expand=True)
         left = ttk.Frame(body, style="Side.TFrame", padding=(10, 10), width=280)
         left.pack(side="left", fill="y", padx=(0, 10))
@@ -252,8 +264,6 @@ class StashWindow:
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_total())
         self.icons = {}                                     # название -> маленький значок для таблицы
 
-        bot = ttk.Frame(f)
-        bot.pack(fill="x", pady=(8, 0))
         ttk.Button(bot, text=t("Сбросить"), command=self.reset).pack(side="left")
         self.sel = ttk.Label(bot, text="", style="Hint.TLabel")
         self.sel.pack(side="left", padx=12)
@@ -801,6 +811,7 @@ class StashWindow:
                 self.render_table()
                 self.draw_cats(self.all_rows())
                 self.record()
+            self.econ.refresh()
         self.win.after(UI_MS, self.refresh)
 
     def overlay_tick(self):

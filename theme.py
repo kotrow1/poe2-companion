@@ -93,6 +93,11 @@ def apply(root):
     s.configure("Stash.Treeview", rowheight=30, font=("Segoe UI", 10))
     s.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=FIELD, bordercolor=BORDER,
                 lightcolor=ACCENT, darkcolor=ACCENT)
+    s.configure("TNotebook", background=BG, bordercolor=BORDER, tabmargins=(0, 0, 0, 0))
+    s.configure("TNotebook.Tab", background=SIDE, foreground=DIM, bordercolor=BORDER, lightcolor=SIDE,
+                padding=(16, 6), font=("Segoe UI", 10))
+    s.map("TNotebook.Tab", background=[("selected", BG), ("active", HOVER)],
+          foreground=[("selected", TEXT), ("active", TEXT)], lightcolor=[("selected", BG)])
     s.layout("Seg.TRadiobutton", [("Radiobutton.padding", {"sticky": "nswe", "children": [
         ("Radiobutton.label", {"sticky": "nswe"})]})])
     s.configure("Seg.TRadiobutton", background=FIELD, foreground=DIM, padding=(8, 3), font=("Segoe UI", 9))
