@@ -2,6 +2,12 @@
 
 Раздел `## X.Y.Z` становится текстом выпуска на GitHub (его берёт `.github/workflows/release.yml`).
 
+## 0.10.3
+
+- Интерфейс по умолчанию — английский (русский — в «Settings → General»; уже выбранный язык не меняется).
+- README на английском, русская версия — README.ru.md.
+- English is now the default interface language (Russian in Settings → General); English README.
+
 ## 0.10.2
 
 - **Новая иконка** — сфера хаоса с лентой «COMPANION» (у exe и всех окон).
