@@ -12,6 +12,8 @@ import os
 import re
 import time
 
+import stashscan
+
 import numpy as np
 
 STATE_VERSION = 1
@@ -55,7 +57,7 @@ def save_state(path, w):
     with w.lock:
         tabs = {k: dict(v, content=[list(c) for c in v.get("content", [])]) for k, v in w.tabs.items()}
         data = {
-            "version": STATE_VERSION, "saved": time.time(),
+            "version": STATE_VERSION, "saved": time.time(), "scan_version": stashscan.SCAN_VERSION,
             "tabs": tabs,
             "tab_no": dict(w.tab_no),
             "done_keys": dict(w.done_keys),
@@ -82,7 +84,10 @@ def load_state(path, w, log=print):
         with w.lock:
             w.tabs.update(tabs)
             w.tab_no.update({k: int(n) for k, n in data.get("tab_no", {}).items()})
-            w.done_keys.update(data.get("done_keys", {}))
+            if data.get("scan_version") == stashscan.SCAN_VERSION:
+                w.done_keys.update(data.get("done_keys", {}))
+            else:                   # распознавание с тех пор улучшилось — открытую вкладку разобрать заново, не верить
+                log("STASH saved tabs are from an older recognizer — they will be rescanned when opened")
             if hasattr(w, "alias"):
                 w.alias.update(data.get("alias", {}))
             for k, slots in data.get("key_slots", {}).items():

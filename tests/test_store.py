@@ -1,3 +1,4 @@
+import json
 """Снимки стэша на диске и история стоимости (stashstore) — без Windows и сети."""
 import os
 import sys
@@ -118,6 +119,18 @@ def test_restored_tab_is_not_rescanned():
             for _ in range(3):
                 w3.feed(changed)
             assert w3.view_key == key and w3.q.qsize() == 1          # та же вкладка, но изменилась — разбор
+            # сохранено прошлой версией распознавания (0.10.1: Perfect Transmutation так и не находился — вкладка не
+            # разбиралась, раз не менялась) — та же вкладка разбирается заново
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            data["scan_version"] = stashscan.SCAN_VERSION - 1
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            w4 = fresh()
+            stashstore.load_state(path, w4, log=lambda *a: None)
+            for _ in range(3):
+                w4.feed(frame)
+            assert w4.view_key == key and w4.q.qsize() == 1 and key in w4.tabs
     finally:
         stashwatch.find_banner, stashwatch.tab_key = orig
 

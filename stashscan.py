@@ -56,6 +56,7 @@ def snapshot_key(img):
     return hashlib.sha1((small // 8).tobytes()).hexdigest()[:16]
 
 
+SCAN_VERSION = 2                 # поднимать, когда распознавание заметно меняется: сохранённые вкладки разберутся заново
 TIER_Y, TIER_X = 0.66, 0.62      # угол с римской цифрой тира (доли ячейки): строки ниже TIER_Y, столбцы правее TIER_X
 
 
