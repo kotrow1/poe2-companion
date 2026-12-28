@@ -22,6 +22,9 @@ DIM_MEAN = 20.0                       # средняя яркость панел
 # Отрыв от следующего по похожести (Hit.margin) надёжнее самой похожести: у валюты, наполовину закрытой цифрами,
 # похожесть 0.67–0.8, но отрыв 0.15–0.37; у рун и эссенций (почти одинаковые значки) отрыв 0.001–0.1
 DOUBT_DIV = 2.0
+UNREAD_BROKEN = 0.6        # доля стопок без числа, при которой кадр считаем испорченным
+GONE_CONFIRM_DIV = 0.5      # стопка дороже — «потрачена» только если её ячейка пуста на двух снимках подряд
+                            # (журнал 28.12: Exalted / Vaal «spent» на одном снимке и вернулись через 3 с)
 DOUBT_MARGIN = 0.1
 UNSURE_CATS = {"Essences"}            # тип эссенции — по строке (голосованием), отрыв значка тут не мерило
 STABLE_FRAMES = 2                     # столько одинаковых кадров подряд — вкладка устоялась
@@ -608,6 +611,23 @@ class Watcher:
         with self.lock:
             old = None if skip else self.tabs.get(key)
             if old:
+                # на снимке не прочиталось ни одного (почти) числа, а на прошлом читались — кадр испорчен (журнал 28.12:
+                # все 29 стопок валюты «1?», в т.ч. «1? x Divine Orb» вместо 87 — минус 130 div на графике): берём
+                # прежние количества тех же стопок на тех же местах. Одиночное «1?» — норма (у стопки из 1 нет числа).
+                unread = sum(not i["qty_read"] for i in items)
+                old_unread = sum(not (i.get("qty_read") or i.get("qty_prev")) for i in old["items"])
+                broken = len(items) >= 4 and unread >= len(items) * UNREAD_BROKEN and \
+                    old_unread < len(old["items"]) * UNREAD_BROKEN
+                if broken:
+                    self.log(f"STASH tab {key}: {unread} of {len(items)} quantities not read — keeping previous ones")
+                for it in items if broken else ():
+                    if it["qty_read"]:
+                        continue
+                    prev = next((o for o in old["items"] if o["name"] == it["name"] and (o.get("qty_read") or o.get("qty_prev"))
+                                 and abs(o["x"] - it["x"]) < 14 and abs(o["y"] - it["y"]) < 14), None)
+                    if prev:
+                        div += (prev["qty"] - it["qty"]) * it["each"]
+                        it.update(qty=prev["qty"], divine=round(prev["qty"] * it["each"], 5), qty_prev=True)
                 # ячейка прежней стопки: видна пустой — стопку потратили; не видна вовсе — закрыта (подсказка под
                 # мышью, окно) — тогда берём прежнее значение этой стопки
                 near = lambda a, b: abs(a["x"] - b.x) < 14 and abs(a["y"] - b.y) < 14
@@ -618,6 +638,13 @@ class Watcher:
                     if any(abs(it["x"] - n["x"]) < 14 and abs(it["y"] - n["y"]) < 14 for n in items):
                         continue
                     if any(near(it, h) for h in hits):
+                        if it["divine"] >= GONE_CONFIRM_DIV and not it.get("gone_once"):
+                            carried = dict(it, carried=True, gone_once=True)   # ждём второй снимок
+                            items.append(carried)
+                            div += carried["divine"]
+                            self.log(f"STASH tab {key}: {it['qty']} x {it['name']} slot looks empty — "
+                                     f"waiting for the next snapshot")
+                            continue
                         self.log(f"STASH tab {key}: {it['qty']} x {it['name']} gone (slot empty) — spent")
                         continue
                     carried = dict(it, carried=True)

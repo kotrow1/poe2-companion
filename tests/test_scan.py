@@ -236,6 +236,55 @@ def test_imread_imwrite_non_ascii_path():
     assert back is not None and back.shape == (8, 8, 4) and (back == im).all()
     assert stashscan.imread(os.path.join(d, "нет.png")) is None
 
+def _watcher_for_result(prices):
+    import threading
+    price = lambda n: types.SimpleNamespace(name=n, category="Currency", divine=prices[n]) if n in prices else None
+    w = stashwatch.Watcher.__new__(stashwatch.Watcher)
+    w.lock, w.catalog, w.version, w.debug_dir = threading.Lock(), types.SimpleNamespace(price=price, ex_per_div=370), 0, None
+    w.tabs, w.tab_no, w.done_keys, w.key_slots = {}, {}, {}, {}
+    w.logs = []
+    w.log = w.logs.append
+    return w
+
+
+def H(name, x, y, qty=None, occupied=True):
+    return stashscan.Hit(name=name, category="Currency", x=x, y=y, size=46, score=0.8, occupied=occupied,
+                         qty=qty or 1, qty_read=qty is not None, margin=0.2)
+
+
+def test_frame_without_numbers_keeps_quantities():
+    """Журнал 28.12: на снимке валюты ни одно число не прочиталось («1?» у всех 29) — Divine 87 стал 1, график упал
+    на 130 div. Такой кадр — испорчен: количества берём прежние. Одиночная «1?» (стопка из 1) — как есть."""
+    w = _watcher_for_result({"Divine Orb": 1.0, "Chaos Orb": 0.04, "Vaal Orb": 0.01, "Regal Orb": 0.002, "Exalted Orb": 0.003})
+    names = ["Divine Orb", "Chaos Orb", "Vaal Orb", "Regal Orb", "Exalted Orb"]
+    w.result("k", "s1", None, [H(n, 20 + 60 * i, 20, q) for i, (n, q) in enumerate(zip(names, (87, 400, 140, 88, None)))], 0)
+    assert abs(w.tabs["k"]["divine"] - (87 + 16 + 1.4 + 0.176 + 0.003)) < 1e-6
+    w.result("k", "s2", None, [H(n, 20 + 60 * i, 20) for i, n in enumerate(names)], 0)
+    qty = {i["name"]: i["qty"] for i in w.tabs["k"]["items"]}
+    assert qty == {"Divine Orb": 87, "Chaos Orb": 400, "Vaal Orb": 140, "Regal Orb": 88, "Exalted Orb": 1}, qty
+    assert abs(w.tabs["k"]["divine"] - (87 + 16 + 1.4 + 0.176 + 0.003)) < 1e-6
+    # обычный снимок: одна стопка без числа — не трогаем (могли потратить до 1 шт)
+    w.result("k", "s3", None, [H(n, 20 + 60 * i, 20, q) for i, (n, q) in enumerate(zip(names, (None, 400, 140, 88, None)))], 0)
+    assert {i["name"]: i["qty"] for i in w.tabs["k"]["items"]}["Divine Orb"] == 1
+
+
+def test_expensive_stack_spent_only_after_second_snapshot():
+    """Журнал 28.12: «74 x Exalted Orb gone (slot empty) — spent», через 3 с снова на месте. Дорогая стопка, чья ячейка
+    видна пустой, держится до второго такого снимка; дешёвая — сразу."""
+    w = _watcher_for_result({"Divine Orb": 1.0, "Chaos Orb": 0.04, "Scroll of Wisdom": 0.0001})
+    full = [H("Divine Orb", 20, 20, 87), H("Chaos Orb", 80, 20, 400), H("Scroll of Wisdom", 140, 20, 5)]
+    w.result("k", "s1", None, full, 0)
+    gone = [H("Chaos Orb", 80, 20, 400), H("x", 20, 20, occupied=False), H("y", 140, 20, occupied=False)]
+    w.result("k", "s2", None, gone, 0)
+    names = {i["name"] for i in w.tabs["k"]["items"]}
+    assert "Divine Orb" in names and "Scroll of Wisdom" not in names
+    assert abs(w.tabs["k"]["divine"] - (87 + 16)) < 1e-6
+    w.result("k", "s3", None, gone, 0)                     # и на следующем снимке пусто — потрачена
+    assert {i["name"] for i in w.tabs["k"]["items"]} == {"Chaos Orb"}
+    w.result("k", "s4", None, full, 0)
+    assert abs(w.tabs["k"]["divine"] - (87 + 16 + 0.0005)) < 1e-6
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
