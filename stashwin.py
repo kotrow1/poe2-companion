@@ -195,6 +195,8 @@ class StashWindow:
         self.chart = tk.Canvas(graph, bg=theme.PANEL, highlightthickness=0, height=120)
         self.chart.pack(side="left", fill="both", expand=True)
         self.chart.bind("<Configure>", self.draw_chart)
+        self.chart.bind("<Motion>", self.chart_hover)
+        self.chart.bind("<Leave>", lambda e: self.chart.delete("hover"))
 
         bot = ttk.Frame(page)
         bot.pack(side="bottom", fill="x", pady=(8, 0))
@@ -324,12 +326,14 @@ class StashWindow:
             self.ch_loss.configure(text=f"−{fmt(abs(loss), 2)} div")
             self.ch_net.configure(text=("+" if net >= 0 else "−") + f"{fmt(abs(net), 2)} div",
                                   foreground=theme.GREEN if net >= 0 else theme.RED)
+        now = time.time()
+        step = 86400 if days == 30 else 3600                 # точки: 24 ч и 7 дней — по часам, 30 дней — по дням
+        pts = h.buckets(max(since, pts[0][0]) if pts else since, now, step, off) if h and len(pts) >= 2 else []
+        self.chart_pts = []
         if len(pts) < 2:
             cv.create_text(W / 2, H / 2, text=t("История копится: точка — при каждом изменении стоимости"),
                            fill=theme.DIM, font=("Segoe UI", 9))
             return
-        now = time.time()
-        pts = pts + [(now, pts[-1][1])]                      # до «сейчас» — последнее значение
         t0, t1 = pts[0][0], now
         vals = [v for _, v in pts]
         lo, hi = min(vals), max(vals)
@@ -343,17 +347,49 @@ class StashWindow:
             v = lo + (hi - lo) * frac
             cv.create_line(pad_l, y(v), W - pad_r, y(v), fill=theme.BORDER, dash=(2, 4))
             cv.create_text(W - pad_r + 6, y(v), text=f"{fmt(v, 1)}", anchor="w", fill=theme.DIM, font=("Segoe UI", 8))
-        line = []
-        for i, (tt, v) in enumerate(pts):                    # ступеньки: стоимость держится до следующей точки
-            if i:
-                line += [x(tt), y(pts[i - 1][1])]
-            line += [x(tt), y(v)]
+        line = [c for tt, v in pts for c in (x(tt), y(v))]
         cv.create_polygon([x(t0), H - pad_b] + line + [x(t1), H - pad_b], fill="#1f3550", outline="")
         cv.create_line(*line, fill=theme.ACCENT, width=2)
+        if (W - pad_l - pad_r) / max(1, len(pts) - 1) >= 7:   # точки видны, если не сливаются
+            for tt, v in pts:
+                cv.create_oval(x(tt) - 2, y(v) - 2, x(tt) + 2, y(v) + 2, fill=theme.ACCENT, outline="")
         fmt_t = "%H:%M" if days == 1 else "%d.%m"
         cv.create_text(pad_l, H - 2, text=time.strftime(fmt_t, time.localtime(t0)), anchor="sw", fill=theme.DIM,
                        font=("Segoe UI", 8))
         cv.create_text(W - pad_r, H - 2, text=t("сейчас"), anchor="se", fill=theme.DIM, font=("Segoe UI", 8))
+        self.chart_pts = [(x(tt), y(v), tt, v) for tt, v in pts]
+        self.chart_step = step
+
+    def chart_hover(self, e):
+        """Наведение на график: ближайшая точка — дата/время и стоимость (и изменение к прошлой точке)."""
+        import theme
+        cv = self.chart
+        cv.delete("hover")
+        pts = getattr(self, "chart_pts", [])
+        if not pts:
+            return
+        i = min(range(len(pts)), key=lambda k: abs(pts[k][0] - e.x))
+        px, py, tt, v = pts[i]
+        H = cv.winfo_height()
+        cv.create_line(px, 4, px, H - 18, fill=theme.DIM, dash=(2, 2), tags="hover")
+        cv.create_oval(px - 4, py - 4, px + 4, py + 4, fill=theme.GOLD, outline=theme.PANEL, width=2, tags="hover")
+        last = i == len(pts) - 1
+        when = t("сейчас") if last else time.strftime("%d.%m %H:%M" if self.chart_step < 86400 else "%d.%m",
+                                                       time.localtime(tt if self.chart_step < 86400 else tt - 1))
+        text = f"{when}   {fmt(v, 2)} div"
+        if i:
+            d = v - pts[i - 1][3]
+            if abs(d) >= 0.005:
+                text += f"   {'+' if d > 0 else '−'}{fmt(abs(d), 2)}"
+        tid = cv.create_text(0, 0, text=text, anchor="nw", fill=theme.TEXT, font=("Segoe UI", 9), tags="hover")
+        x0, y0, x1, y1 = cv.bbox(tid)
+        w, hh = x1 - x0 + 12, y1 - y0 + 6
+        right = cv.winfo_width() - 64                       # правее — подписи оси
+        bx = px + 10 if px + 10 + w <= right else px - 10 - w
+        by = py - hh - 8 if py - hh - 8 >= 2 else py + 8
+        cv.coords(tid, bx + 6, by + 3)
+        r = cv.create_rectangle(bx, by, bx + w, by + hh, fill=theme.FIELD, outline=theme.BORDER, tags="hover")
+        cv.tag_raise(tid, r)
 
     def chaos_per_div(self):
         p = self.catalog.price("Chaos Orb") if self.catalog else None

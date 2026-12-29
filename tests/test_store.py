@@ -66,6 +66,24 @@ def test_history_points_and_change():
         assert stashstore.History(h.path).points == h.points                # сохранено на диск
 
 
+def test_history_buckets_hourly():
+    """Точки графика по часам: значение — последнее к концу часа; до первой точки — ничего; конец — «сейчас»."""
+    with tempfile.TemporaryDirectory() as d:
+        h = stashstore.History(os.path.join(d, "history_x.json"))
+        t0 = 1_800_000_000.0 - 1_800_000_000.0 % 3600 + 600                 # 10 минут после начала часа
+        h.add({"a": 10.0}, t0)
+        h.add({"a": 20.0}, t0 + 1200)                                       # тот же час
+        h.add({"a": 30.0}, t0 + 3 * 3600)                                   # через 3 часа
+        b = h.buckets(t0 - 3600, t0 + 4 * 3600, 3600)
+        assert b[0] == (t0, 10.0)                                           # начало — первая точка
+        vals = [v for _, v in b[1:]]
+        assert vals == [20.0, 20.0, 20.0, 30.0, 30.0]                       # конец часа ×4 + «сейчас»
+        assert b[-1][0] == t0 + 4 * 3600
+        assert all(b[i][0] < b[i + 1][0] for i in range(len(b) - 1))
+        days = h.buckets(t0 - 3600, t0 + 3 * 86400, 86400)
+        assert days[-1] == (t0 + 3 * 86400, 30.0) and len(days) <= 5
+
+
 def test_tab_values_skip_and_doubt():
     tabs = {"a": dict(items=[dict(divine=2.0), dict(divine=5.0, doubt=True)]),
             "w": dict(items=[], skip=True)}

@@ -156,6 +156,35 @@ class History:
                 out.append((t, s))
         return ([before] if before else []) + out
 
+    def buckets(self, since, until, step, keys_off=()):
+        """Точки графика по часам/дням: [(конец интервала, стоимость на тот момент)] от since до until.
+        Значение — последнее известное к концу интервала (стоимость держится до следующего изменения);
+        интервалы до первой известной точки пропускаются. Последняя точка — until («сейчас»)."""
+        pts = self.series(since, keys_off)
+        out, i, cur = [], 0, None
+        tt = since - since % step + step if step >= 3600 else since + step
+        if step >= 86400:                                   # дни — по местной полуночи
+            lt = time.localtime(since)
+            tt = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1, 0, 0, 0, 0, 0, -1))
+        edges = []
+        while tt < until:
+            edges.append(tt)
+            tt = tt + step if step < 86400 else time.mktime(
+                (*time.localtime(tt)[:2], time.localtime(tt).tm_mday + 1, 0, 0, 0, 0, 0, -1))
+        edges.append(until)
+        if pts:                                             # начало линии — первая известная точка
+            out.append(pts[0])
+            cur, i = pts[0][1], 1
+        for e in edges:
+            if pts and e <= pts[0][0]:
+                continue
+            while i < len(pts) and pts[i][0] <= e:
+                cur = pts[i][1]
+                i += 1
+            if cur is not None:
+                out.append((e, cur))
+        return out
+
     def change(self, since, keys_off=()):
         """За период: (плюс, минус, итог) в div. Плюс/минус — сумма приростов/убыли вкладок между соседними
         точками; вкладка, впервые появившаяся (её только что сняли), — не прибыль."""
